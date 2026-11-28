@@ -38,7 +38,7 @@ flowchart LR
 
 ## Ground truth
 
-MEVA ships activity annotations (37 types). They can measure the VLM windows themselves before anyone trusts them.
+MEVA ships activity annotations (37 types). They can measure the VLM windows themselves before anyone trusts them. They are pulled ([heavy_data](../heavy_data.md)), and the share of time each activity takes per camera is measured ([m5_candidates](../../research/m5_candidates/README.md)).
 
 ## Open
 

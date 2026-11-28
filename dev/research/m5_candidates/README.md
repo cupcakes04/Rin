@@ -1,6 +1,6 @@
-# M5 step 1: candidate concepts on MEVA
+# M5 step 1: MEVA as a source of concepts
 
-**The question:** which states, visible in one frame, are rare (in 1–15% of a camera's time, on at least 3 days) on some MEVA camera? This is rule 3 of [M5 step 1](../../notes/milestones/M5.md#step-1-candidates-current), measured from footage facts only.
+**The question:** does MEVA hold a rare concept for M5, found from footage facts only? A state counts as rare if it is going on in 1–15% of a camera's time, on at least 3 days. **Verdict:** only activity-linked states can be seen this way, so M5 looks for a dataset chosen for its task ([M5 step 1](../../notes/milestones/M5.md#step-1-dataset-and-concept-current)); MEVA stays the fallback, and these rates serve the actions work later ([vlm_window_actions](../../notes/ideas/vlm_window_actions.md)).
 
 ## 1a · From MEVA's own annotations
 
@@ -31,4 +31,6 @@ python3 -I dev/scripts/meva_rates.py workspace/media/meva/annotations/421841a755
 - **Days are tight for carrying:** 3–4 days per camera, and pool and test need different days (D-13), so at most 2 pool days against 1–2 test days. Phone in use has 5–6 days on several cameras.
 - **Phone in use is common in the gym:** school.G299 56%, G330 53%. Rarity is per camera, not per dataset.
 
-**Agent's reading:** two candidates stand out, holding a heavy object and phone in use, both modifiers and both on several cameras and sites. Door opening is the third, an object, but it is a moment, not a state. Which survive depends on how large people are on each camera, which is 1b's contact sheet.
+**Agent's reading:** among activity-linked states, two stand out, holding a heavy object and phone in use, both on several cameras and sites. Door opening is a moment, not a state.
+
+**What 1a can't see:** the annotations record activities, and objects only as person, vehicle, bag, bicycle and "other". So 1a can only find activity-linked states. Objects COCO lacks and physical modifiers (clothing, gear) are invisible to it, though they may well be the better concepts. These results are not a ranking of all candidates.

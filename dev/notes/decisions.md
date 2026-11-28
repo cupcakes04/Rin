@@ -30,7 +30,7 @@ flowchart LR
 **D-16 · FiftyOne serves as a disposable viewer, and is where a person draws boxes.** It reads a throwaway export (`viewer.show`) and is never the data model; what a person draws there comes back as a run (`human.annotate`). No `sam3.click` for now: clicks serve fine-grained instances and masks, and Rin labels boxes (the user, 2026-11-26).
 
 **D-17 · Holy grail setup:**
-- the class is a rare concept the stock student can't pick out, in long fixed-camera footage, visible in one frame, chosen in M5 ([where_distillation_pays](ideas/where_distillation_pays.md)): an object COCO lacks, or a COCO class with a rare modifier (a person with something rare, so ordinary people become false positives; the user, 2026-11-28). No example is the target. The first task, person in the MEVA gym (M1–M4), closed as a finding: stock yolo26s already scores 0.629 there and students trained on SAM3 gain at most 0.03, too little for any selection method to show a difference ([m4_first_curve](../research/m4_first_curve/README.md)). The user's yes, 2026-11-27;
+- the class is one stock yolo26s can't detect, so the curve has room to climb; rarity (random rarely picks it) strengthens the test but isn't required (the user, 2026-11-28). It is visible in one frame: an object COCO lacks, or a COCO class with a rare physical modifier ([where_distillation_pays](ideas/where_distillation_pays.md)). **M5's choice: forklift, in NVIDIA's Physical AI Smart Spaces**, synthetic warehouse footage from fixed cameras (the user's pick, 2026-11-28; [m5_datasets](../research/m5_datasets/README.md)). The verdict then holds for synthetic footage; real camera artefacts come after the idea holds, and are a scope, not a debt. The first task, person in the MEVA gym (M1–M4), closed as a finding: stock yolo26s already scores 0.629 there and students trained on SAM3 gain at most 0.03, too little for any selection method to show a difference ([m4_first_curve](../research/m4_first_curve/README.md)). The user's yes, 2026-11-27;
 - student YOLO, with RF-DETR as the fallback if YOLO hits a dead end;
 - selection embeds frames with DINOv3; EmbeddingGemma 2 is tried only if whole-frame DINOv3 doesn't beat random ([usage A4](usage.md#a4--embed));
 - success means curated selection reaches random selection's test AP on the concept with half the labels or fewer.
@@ -101,7 +101,7 @@ flowchart LR
 
 ## Proposed
 
-None right now.
+**D-42 · A dataset's own labels enter the store as a run, and become the test truth after a person spot-checks them.** A new step (`truth.import`) writes the dataset's boxes into `instances`, as one immutable run whose checkpoint is the dataset's repo and revision (D-02: labels are runs, whoever made them). On Smart Spaces the test set is then a random sample of the test scenes (D-30's randomness stays) scored against these labels, and a person checks a sample of frames against them instead of drawing every box. *Why:* the labels are exact and complete (rendered, not drawn), so checking every frame would spend a person's time on something already true; what can be wrong is what "visible" means (slivers at an edge, objects behind shelves), which a sample shows, and a rule (a minimum box height) fixes. *Cost:* D-30's "a person checks every frame" becomes "a person checks a sample" for datasets that ship labels; the spot-check needs a pass rule set before looking.
 
 ## Open
 

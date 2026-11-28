@@ -9,6 +9,7 @@ flowchart TB
     W -.-> ST["store/ (from M1: runs, judgments, features)"]
     W --> BK["backups/ (human runs, dev/scripts/backup_human_runs.sh)"]
     MED --> MEVA["meva/pool · meva/val · meva/test · meva/annotations"]
+    MED --> SS["smartspaces/&lt;revision&gt;/ (M5)"]
     MED --> SMP["samples/ (quick-check images and videos)"]
     CK --> C1["sam3/ · yolo/"]
 ```
@@ -29,6 +30,15 @@ To re-download: `bash dev/scripts/pull_meva.sh` (needs only curl; skips files al
 - **Source:** the public S3 bucket `mevadata-public-01` ([AWS Open Data](https://registry.opendata.aws/mevadata/)), folder `drops-123-r13/`. Paper: [arXiv 2012.00914](https://arxiv.org/abs/2012.00914).
 - **Annotations:** Kitware's activity spans (37 types) and object types for 769 clips on 24 cameras, from [meva-data-repo](https://gitlab.kitware.com/meva/meva-data-repo) at a pinned commit, in `workspace/media/meva/annotations/<commit>/` (14 MB; `pull_meva.sh` keeps `*.activities.yml` and `*.types.yml`, not the boxes). `workspace/media/meva/bucket_drops-123-r13.txt` lists the bucket's 3,956 clips. Read by [meva_rates.py](../scripts/meva_rates.py) (M5 step 1a).
 - **Licence:** CC BY 4.0. Attribution required: *"Multiview Extended Video with Activities" (MEVA) dataset by Kitware Inc. and the Intelligence Advanced Research Projects Activity (IARPA)*, licensed under CC BY 4.0.
+
+## Smart Spaces (M5)
+
+To re-download the labels: `bash dev/scripts/pull_smartspaces.sh` (needs only curl; skips files already on disk).
+
+- **What:** NVIDIA's [Physical AI Smart Spaces](https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces), synthetic warehouses rendered with Omniverse, pinned to revision `d38193be60906679124732a4be9a6516821e2bed`, in `workspace/media/smartspaces/<revision>/MTMC_Tracking_<year>/<split>/<scene>/`.
+- **On disk now:** `ground_truth.json` and `calibration.json` for the 37 scenes with labels, 7.5 GB. Videos are pulled per scene when a step needs them (about 3–5 GB per scene); depth maps never (terabytes).
+- **Format:** MP4 (H.264), 1080p, 30 fps, 5 minutes per camera. Labels per frame: objects with class, id, 3D box, and a 2D box per camera that sees it (`[x0, y0, x1, y1]` in pixels); the files write the keys with spaces.
+- **Licence:** CC BY 4.0. Cite the papers listed on the dataset card.
 
 ## Samples
 

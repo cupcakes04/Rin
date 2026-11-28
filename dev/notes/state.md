@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-    E["M1 core + ingest<br/>✅ closed"] --> F["M2 filters + embeddings<br/>✅ closed"] --> G["M3 teacher + checked test set<br/>✅ closed"] --> H["M4 selection + student<br/>✅ closed"] --> I["M5 the proof, rare concept<br/>▶ step 1b: contact sheet"]
+    E["M1 core + ingest<br/>✅ closed"] --> F["M2 filters + embeddings<br/>✅ closed"] --> G["M3 teacher + checked test set<br/>✅ closed"] --> H["M4 selection + student<br/>✅ closed"] --> I["M5 the proof, forklifts<br/>▶ step 2: stock + teacher"]
     style I fill:#fde68a,color:#000
 ```
 
@@ -25,11 +25,12 @@ flowchart LR
 - **`m.delete(run)`** exists (refuses a run others depend on, and a person's work); superseded M4 runs deleted with the user's yes.
 
 ## Next
-1. **M5 step 1b, the contact sheet** ([M5.md](milestones/M5.md)): 1a is done ([m5_candidates](../research/m5_candidates/README.md)): holding a heavy object and phone in use lead, door opening third. 1b shows the user a few frames per passing camera, to judge whether people are large enough for the state to show in one frame. Then you pick what goes to step 2, the teacher check.
+1. **M5 step 2, stock and teacher against the labels** ([M5.md](milestones/M5.md)): forklift in NVIDIA's Smart Spaces (synthetic; the user's pick, D-17 rewritten: the gap is required, rarity a bonus). First the MP4 `probe` fix, then two scenes' videos, `truth.import` (D-42, if agreed), stock yolo26s and SAM3 scored against the dataset's labels, and your look at 20 frames.
 2. **After M5:** crowds, as the "checked by a person" part of the same loop ([crowd_labelling](ideas/crowd_labelling.md)). Not planned yet (D-19).
 
 ## Waiting on the user
-- **Commit:** M5's plan and step 1a (`M5.md`, the milestones index, parked debt moved into M5, D-17 widened, `where_distillation_pays`, ideas index, `heavy_data.md`, `pull_meva.sh`, the new `meva_rates.py` and `dev/research/m5_candidates/`, this file).
+- **D-42 (Proposed):** the dataset's labels enter the store as a run (`truth.import`), and the test truth is those labels spot-checked by a person instead of every frame checked.
+- **Commit:** the M5 replan (`decisions.md` D-17 and D-42, `M5.md`, milestones index, `where_distillation_pays`, ideas index, `heavy_data.md`, `m5_datasets`, the new `pull_smartspaces.sh` and `smartspaces_rates.py`, this file), plus the earlier uncommitted notes.
 
 ## Vendor feature requests (to the user)
 None open.
