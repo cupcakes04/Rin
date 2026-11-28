@@ -39,6 +39,7 @@ def show(
     draw: str | None = None,
     start_from: Run | None = None,
     start_above: float = 0.5,
+    start_where: str | None = None,
     classes: list[str] | tuple[str, ...] = ("person",),
     marks: dict[str, list[dict[str, Any]]] | None = None,
     tags: dict[str, list[dict[str, Any]]] | None = None,
@@ -56,6 +57,10 @@ def show(
                   None to only look.
     start_from:   a run whose boxes scoring above `start_above` (and any without a score) are
                   copied into `draw` to start from (D-33): the person deletes, fixes, adds.
+    start_where:  only those of start_from's boxes passing this SQL condition on the instances
+                  columns plus `w_px` and `h_px` (the box in pixels), e.g.
+                  "class = 'forklift' AND h_px >= 32" to start from one class of a dataset's
+                  labels (D-42). Kept in the view's info, so `human.annotate` records it.
     marks:        named read-only layers of boxes that aren't a run, e.g. {"suspects":
                   human.suspects(...)}: each box {media_id, frame_idx, x0, y0, x1, y1, reason},
                   shown in field `marks_<name>` with its reason as the label.
@@ -79,6 +84,8 @@ def show(
         and 0 <= label_scores[0] < label_scores[1] <= 1
     ):
         raise ValueError(f"label_scores must be (low, high) with 0 <= low < high <= 1, got {label_scores!r}")
+    if start_where is not None and (start_from is None or not isinstance(start_where, str) or not start_where.strip()):
+        raise ValueError("start_where needs start_from, and is an SQL condition, e.g. \"class = 'forklift' AND h_px >= 32\"")
     if start_from is not None and draw is None:
         raise ValueError("start_from needs a draw field to copy the boxes into")
     if not isinstance(start_above, (int, float)) or isinstance(start_above, bool) or not 0 <= start_above < 1:
@@ -139,7 +146,7 @@ def show(
             frame_tags[key].append(tag)
     start: dict[tuple[str, int], list[dict[str, Any]]] = {key: [] for key in order}
     if start_from is not None:
-        for key, box in _boxes(m, start_from, frames, above=start_above, up_to=None):
+        for key, box in _boxes(m, start_from, frames, above=start_above, up_to=None, where=start_where):
             start[key].append(box)
 
     images = sorted(cached_frames(m, frames), key=lambda t: order[(t[0], t[1])])
@@ -150,6 +157,7 @@ def show(
             "frames": frames.id, "labels": [run.id for run in labels], "label_scores": label_scores,
             "start_from": start_from.id if start_from is not None else None,
             "start_above": start_above if start_from is not None else None,
+            "start_where": start_where,
         },
         "frames": [
             {"path": str(path), "media_id": media_id, "frame_idx": idx,
@@ -167,16 +175,19 @@ def show(
 
 
 def _boxes(
-    m: Master, run: Run, frames: Run, *, above: float | None, up_to: float | None
+    m: Master, run: Run, frames: Run, *, above: float | None, up_to: float | None, where: str | None = None
 ) -> list[tuple[tuple[str, int], dict[str, Any]]]:
     """A run's boxes on the frames of a frame set, as ((media_id, frame_idx), box). With a band,
-    only boxes scoring above `above` and up to `up_to`; boxes without a score always."""
+    only boxes scoring above `above` and up to `up_to`; boxes without a score always. With
+    `where`, only boxes passing that SQL condition (instances columns, plus w_px and h_px)."""
     rows = m.sql(
-        """SELECT i.media_id, i.frame_idx, i.class, i.score, i.x0, i.y0, i.x1, i.y1
-           FROM instances i JOIN frame_sets s USING (media_id, frame_idx)
-           WHERE i.run_id = ? AND s.run_id = ?
-             AND (i.score IS NULL OR ((? IS NULL OR i.score > ?) AND (? IS NULL OR i.score <= ?)))
-           ORDER BY i.instance_idx""",
+        f"""SELECT media_id, frame_idx, class, score, x0, y0, x1, y1 FROM (
+              SELECT i.*, (i.x1 - i.x0) * d.width AS w_px, (i.y1 - i.y0) * d.height AS h_px
+              FROM instances i JOIN frame_sets s USING (media_id, frame_idx) JOIN media d USING (media_id)
+              WHERE i.run_id = ? AND s.run_id = ?
+                AND (i.score IS NULL OR ((? IS NULL OR i.score > ?) AND (? IS NULL OR i.score <= ?))))
+            WHERE ({where or "TRUE"})
+            ORDER BY instance_idx""",
         [run.id, frames.id, above, above, up_to, up_to],
     ).fetchall()
     return [

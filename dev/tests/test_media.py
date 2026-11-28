@@ -19,6 +19,7 @@ from conftest import (
 )
 
 from rin.media import frame_on_screen, probe, read_frames, sample_frames
+from rin.media.probe import display_times
 
 # --- time -> frame ---------------------------------------------------------------------------
 
@@ -83,6 +84,28 @@ def test_probe_avi_with_bframes_gets_display_order_times(tmp_path: Path) -> None
     np.testing.assert_allclose(info.pts, np.arange(20) / 10, atol=1e-6)
     # And frame k really is the k-th frame shown, so frame_idx k <-> pts k/10.
     assert decoded_gray_ids(path) == list(range(20))
+
+
+def test_probe_mp4_with_bframes_is_in_display_order_unsorted(tmp_path: Path) -> None:
+    """Smart Spaces' case: MP4 (H.264, B-frames) stamps frames in display order already."""
+    path = make_avi_with_bframes(tmp_path / "b.mp4", 20, rate=10)
+    with av.open(str(path)) as container:
+        raw = [f.time for f in container.decode(video=0)]
+    assert np.all(np.diff(raw) > 0), "precondition: MP4 must return increasing timestamps"
+
+    info = probe(path)
+    np.testing.assert_allclose(info.pts, np.arange(20) / 10, atol=1e-6)
+    assert decoded_gray_ids(path) == list(range(20))
+
+
+def test_display_times_refuses_a_jump_back_outside_avi() -> None:
+    """A reset in an MP4 is refused, not sorted away; AVI's storage order is still sorted."""
+    times = [0.0, 0.1, 0.2, 0.05, 0.3]
+    with pytest.raises(ValueError, match="reset or jump back"):
+        display_times(times, Path("x.mp4"))
+    with pytest.raises(ValueError, match="reset or jump back"):
+        display_times(times, Path("x.mkv"))
+    np.testing.assert_allclose(display_times(times, Path("x.avi")), [0.0, 0.05, 0.1, 0.2, 0.3])
 
 
 def test_probe_refuses_a_truncated_video(tmp_path: Path) -> None:

@@ -28,9 +28,15 @@ EMPTY_FRAME_SCORE = 0.5
 """The confidence above which a box on an empty frame counts as a false positive."""
 
 
-def coco(m: Master, predictions: Run, truth: Run, *, tags: dict[str, Any] | None = None) -> Run:
+def coco(m: Master, predictions: Run, truth: Run, *, rename: dict[str, str] | None = None,
+         tags: dict[str, Any] | None = None) -> Run:
     """Score `predictions` (an instances run, e.g. yolo.predict, made on every truth frame)
-    against `truth` (an export.coco run)."""
+    against `truth` (an export.coco run).
+
+    rename: predicted class -> truth class, for a model whose names differ from the truth's, e.g.
+            {"truck": "forklift"} to score stock COCO weights on forklifts. Each target must be a
+            truth class; it is stored in the run's config. Without it, a predicted class the truth
+            doesn't know is refused."""
     if truth.step != "export.coco":
         raise TypeError(f"truth must be an export.coco run; {truth.id} is {truth.step}")
     if "instances" not in predictions.tables:
@@ -38,6 +44,9 @@ def coco(m: Master, predictions: Run, truth: Run, *, tags: dict[str, Any] | None
     doc = json.loads((m.layout.run_dir(truth.id) / "files" / "annotations.json").read_text())
     image_of = {(im["rin_media_id"], im["rin_frame_idx"]): im for im in doc["images"]}
     category = {c["name"]: c["id"] for c in doc["categories"]}
+    rename = dict(rename or {})
+    if any(not isinstance(k, str) or v not in category for k, v in rename.items()):
+        raise ValueError(f"rename must map predicted classes to truth classes {sorted(category)}, got {rename}")
 
     predicted = set()
     for i in predictions.inputs:
@@ -46,9 +55,12 @@ def coco(m: Master, predictions: Run, truth: Run, *, tags: dict[str, Any] | None
     unseen = [k for k in image_of if k not in predicted]
     if unseen:
         raise ValueError(f"{len(unseen)} truth frames were not given to {predictions.id}, e.g. {unseen[:3]}")
-    rows = m.sql(
-        "SELECT media_id, frame_idx, class, score, x0, y0, x1, y1 FROM instances WHERE run_id = ?", [predictions.id]
-    ).fetchall()
+    rows = [
+        (media_id, idx, rename.get(cls, cls), *rest)
+        for media_id, idx, cls, *rest in m.sql(
+            "SELECT media_id, frame_idx, class, score, x0, y0, x1, y1 FROM instances WHERE run_id = ?", [predictions.id]
+        ).fetchall()
+    ]
     other = sorted({r[2] for r in rows} - set(category))
     if other:
         raise ValueError(f"{predictions.id} has boxes of classes {other}; truth knows {sorted(category)}")
@@ -84,7 +96,7 @@ def coco(m: Master, predictions: Run, truth: Run, *, tags: dict[str, Any] | None
         wrong = sum(d["score"] >= EMPTY_FRAME_SCORE and d["image_id"] in empty for d in dets)
         values["fp_per_empty_frame"] = wrong / len(empty)
 
-    config = {"empty_frame_score": EMPTY_FRAME_SCORE, "max_dets": 100}
+    config = {"empty_frame_score": EMPTY_FRAME_SCORE, "max_dets": 100, "rename": rename}
     with m.writer(step="evaluate.coco", config=config, inputs=[predictions.id, truth.id], tags=tags) as w:
         w.write("metrics", pa.table({
             "name": list(values), "class": pa.nulls(len(values), pa.string()),

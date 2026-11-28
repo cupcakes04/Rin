@@ -58,6 +58,26 @@ def test_export_coco_writes_pixels_crowds_and_empty_frames(m: Master, scene: dic
     assert {a["category_id"] for a in doc["annotations"]} == {1}
 
 
+def test_export_coco_drops_named_classes_and_ignores_small_boxes(m: Master, scene: dict) -> None:
+    """Forklift truth from a dataset with people too: people left out, a sliver an ignore region."""
+    big, small = (0.1, 0.1, 0.5, 0.9), (0.6, 0.6, 0.7, 0.65)  # 51 px and 3 px tall on a 64 px frame
+    mid = scene["mid"]
+    truth = _boxes(m, "truth.smartspaces", [scene["frames"].id], [
+        (mid, 0, "person", None, *PERSON), (mid, 0, "forklift", None, *big), (mid, 2, "forklift", None, *small),
+    ], frame_set=scene["frames"])
+    run = export.coco(m, truth, classes=["forklift"], drop=["person"], min_height_px=10)
+    doc = json.loads((m.layout.run_dir(run.id) / "files" / "annotations.json").read_text())
+    assert len(doc["images"]) == 4 and doc["categories"] == [{"id": 1, "name": "forklift"}]
+    assert [a["iscrowd"] for a in doc["annotations"]] == [0, 1]
+
+
+def test_export_coco_refuses_dropping_a_class_truth_lacks(m: Master, scene: dict) -> None:
+    with pytest.raises(ValueError, match="no boxes of"):
+        export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"}, drop=["forklift"])
+    with pytest.raises(ValueError, match="neither in classes nor crowd"):
+        export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"}, drop=["person"])
+
+
 def test_export_coco_refuses_an_unknown_class(m: Master, scene: dict) -> None:
     with pytest.raises(ValueError, match="crowd"):
         export.coco(m, scene["truth"], classes=["person"])
@@ -99,3 +119,19 @@ def test_evaluate_coco_refuses_predictions_that_missed_truth_frames(m: Master, s
     preds = _boxes(m, "yolo.predict", [], [(scene["mid"], 0, "person", 0.9, *PERSON)])
     with pytest.raises(ValueError, match="not given to"):
         evaluate.coco(m, preds, truth)
+
+
+def test_evaluate_coco_renames_a_models_classes_onto_the_truths(m: Master, scene: dict) -> None:
+    """Stock COCO weights call a forklift "truck": rename scores those boxes as the truth's class."""
+    truth = export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"})
+    mid = scene["mid"]
+    preds = _boxes(m, "yolo.predict", [scene["frames"].id], [
+        (mid, 0, "man", 0.95, *PERSON), (mid, 1, "man", 0.95, *PERSON),
+    ])
+    with pytest.raises(ValueError, match="truth knows"):
+        evaluate.coco(m, preds, truth)
+    with pytest.raises(ValueError, match="rename must map"):
+        evaluate.coco(m, preds, truth, rename={"man": "forklift"})
+    run = evaluate.coco(m, preds, truth, rename={"man": "person"})
+    assert dict(run.table("metrics").df()[["name", "value"]].values)["mAP50-95"] == pytest.approx(1.0)
+    assert run.config["rename"] == {"man": "person"}

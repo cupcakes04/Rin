@@ -57,7 +57,7 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
     inputs = list(dict.fromkeys([frames.id, *seen]))
     config = {
         "view": view, "field": field, "done_tag": done_tag,
-        "start_from": info.get("start_from"), "start_above": info.get("start_above"),
+        "start_from": info.get("start_from"), "start_above": info.get("start_above"), "start_where": info.get("start_where"),
         "label_scores": info.get("label_scores"), "crowd_class": CROWD, "inside_crowd": INSIDE_CROWD,
     }
     with m.writer(step="human.annotate", config=config, inputs=inputs, who=who) as w:

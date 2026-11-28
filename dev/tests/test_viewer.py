@@ -105,7 +105,7 @@ def test_annotate_files_finished_frames_and_their_boxes(m: Master, frames: Run, 
     assert df["x1"].max() == 1.0  # 0.5 + 0.5 lands exactly on the edge
     assert run.info["who"] == "nic" and run.info["code"]["fiftyone"] == "fake" and run.inputs == [frames.id]
     assert run.config == {"view": "pilot", "field": "drawn", "done_tag": "done",
-                          "start_from": None, "start_above": None, "label_scores": None,
+                          "start_from": None, "start_above": None, "start_where": None, "label_scores": None,
                           "crowd_class": "crowd", "inside_crowd": 0.5}
 
 
@@ -182,7 +182,25 @@ def test_show_starts_from_a_runs_boxes_above_the_gate_and_shows_a_band_as_hints(
     assert [b["score"] for b in frame["start"]] == [0.8]
     assert [b["score"] for b in frame["labels"][f"hints_sam3_{sam.id[-4:]}_0_3_to_0_5"]] == [0.4]
     assert sent["info"] == {"frames": frames.id, "labels": [sam.id], "label_scores": [0.3, 0.5],
-                            "start_from": sam.id, "start_above": 0.5}
+                            "start_from": sam.id, "start_above": 0.5, "start_where": None}
+
+
+def test_show_starts_only_from_boxes_passing_start_where(
+    m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dataset's labels hold every class and size: start the check from the ones that count (D-42)."""
+    sent: dict = {}
+    monkeypatch.setattr(VIEWER_MODULE, "run_job", lambda _d, spec: sent.update(json.loads(spec.read_text())))
+    sam = _scored_run(m, frames, [0.2, 0.4, 0.8])  # widths grow with the score
+    first = frames.frame_set().df().sort_values(["rank", "media_id", "frame_idx"]).iloc[0]
+    ((width,),) = m.sql("SELECT width FROM media WHERE media_id = ?", [first.media_id]).fetchall()
+    cut = (0.1 + 0.4 / 2) * width - 0.5  # keeps the 0.4 and 0.8 boxes, not the 0.2 one
+    viewer.show(m, frames, name="check", draw="checked", start_from=sam, start_above=0.0,
+                start_where=f"class = 'person' AND w_px >= {cut}")
+    assert [b["score"] for b in sent["frames"][0]["start"]] == [0.4, 0.8]
+    assert sent["info"]["start_where"] == f"class = 'person' AND w_px >= {cut}"
+    with pytest.raises(ValueError, match="start_where needs start_from"):
+        viewer.show(m, frames, name="check", draw="checked", start_where="h_px >= 32")
 
 
 def test_show_refuses_start_from_without_a_draw_field(m: Master, frames: Run) -> None:

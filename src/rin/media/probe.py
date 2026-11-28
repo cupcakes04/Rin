@@ -74,13 +74,32 @@ def probe(path: Path) -> Probe:
             f"{path}: the header says {declared} frames but the decoder returned {len(times)}; "
             "the file is probably truncated or corrupt"
         )
-    # The decoder returns frames in display order, but some containers attach timestamps in
-    # storage order: AVI with B-frames gives 1, 4, 3, 5, 2, ... (MEVA does this). The set of
-    # timestamps is still right, so the k-th frame shown gets the k-th smallest. For MP4/MKV,
-    # whose timestamps already increase, sorting changes nothing.
-    pts = np.sort(np.asarray(times, dtype=np.float64))
-    pts -= pts[0]
-    if len(pts) > 1 and not np.all(np.diff(pts) > 0):
-        bad = int(np.argmax(np.diff(pts) <= 0))
-        raise ValueError(f"{path}: two frames share a timestamp (frame {bad + 1}); can't tell when each is shown")
+    pts = display_times(times, path)
     return Probe(kind=kind, width=width, height=height, pts=pts)
+
+
+def display_times(times: list[float], path: Path) -> np.ndarray:
+    """Frame start times in display order, in seconds since frame 0.
+
+    The decoder returns frames in display order, but AVI attaches timestamps in storage order
+    when the video has B-frames: 1, 4, 3, 5, 2, ... (MEVA does this). The set of timestamps is
+    still right, so for AVI the k-th frame shown gets the k-th smallest.
+
+    Every other container (MP4, MKV, ...) stamps frames in display order, so its timestamps must
+    already increase. They are not sorted: a timestamp that goes backwards there is a reset or a
+    splice, and sorting would quietly move frames to the wrong time. It is refused instead.
+    """
+    t = np.asarray(times, dtype=np.float64)
+    if Path(path).suffix.lower() == ".avi":
+        t = np.sort(t)
+    elif len(t) > 1 and not np.all(np.diff(t) >= 0):
+        bad = int(np.argmax(np.diff(t) < 0)) + 1
+        raise ValueError(
+            f"{path}: frame {bad}'s timestamp ({t[bad]:.4f} s) is before frame {bad - 1}'s ({t[bad - 1]:.4f} s); "
+            "the timestamps reset or jump back, so frame times can't be trusted"
+        )
+    t = t - t[0]
+    if len(t) > 1 and not np.all(np.diff(t) > 0):
+        bad = int(np.argmax(np.diff(t) <= 0))
+        raise ValueError(f"{path}: two frames share a timestamp (frame {bad + 1}); can't tell when each is shown")
+    return t
