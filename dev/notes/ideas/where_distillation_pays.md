@@ -1,6 +1,6 @@
 # Where distillation pays: the student's gap, not the scene
 
-**Status:** adopted (D-17, the user's yes 2026-11-27): M5 is the proof on a rare concept. Rarity first, crowds after as their own step ([crowd_labelling](crowd_labelling.md)): one loop, two parts of it.
+**Status:** adopted (D-17, the user's yes 2026-11-27; widened to modifiers 2026-11-28). M5 runs it: [M5.md](../milestones/M5.md). Rarity first, crowds after as their own step ([crowd_labelling](crowd_labelling.md)): one loop, two parts of it.
 
 **The doubt.** Stock yolo26s already detects people in the gym well: 0.629 mAP50-95 and the best mAP50 of any model on the checked test set, while students trained on SAM3's labels gain at most 0.03 ([m4_first_curve](../../research/m4_first_curve/README.md)). Person is COCO's home turf. Tuning on a teacher should pay where the stock student is weak: a specific domain (one particular camera, an odd viewpoint), or a concept COCO doesn't have, which SAM3 can label from a text prompt. So maybe Rin's point isn't to make existing tasks better, but to bring odd, domain-specific tasks up to par.
 
@@ -21,9 +21,17 @@ flowchart LR
 - **M1–M4 aren't wasted:** the store, the chains, SAM3, checked test sets, export, training and scoring all carry over. The lesson is narrower: **measure the stock student on the task before building a test set.** If it is already good, there is nothing for selection to prove.
 - **The gym closes as a finding:** on a task COCO already does, distillation from SAM3 gains at most 0.03 mAP50-95 and selection can't be read.
 
-**Recommended M5: the proof on a rare concept COCO lacks, in long fixed-camera footage.**
-1. **Pick the concept by screening:** absent from COCO (so stock starts near zero); rare in time but present dozens of times in the pool; labelled reasonably by SAM3 (spot-checked); present on test days too; easy for a person to check. MEVA first (other sites, outdoor cameras, other hours); another dataset if no concept fits.
-2. **A checked test set** for it, as in M3 but sparse. Positives are rare, so random frames hold few: draw the test *clips or hours* where the concept occurs (chosen by a person or by footage facts, never by SAM3 or DINOv3, D-30), sample frames uniformly inside them, and keep plenty of negatives so false positives stay measurable (follow-up audit 2026-11-27 §4).
-3. **The curve:** methods × low budgets × 3 seeds, judged on the concept's AP.
+## What counts as a rare concept (2026-11-28)
 
-**Cost.** D-17's "class person first" changes; a new pool and test footage; a person checks a new test set. Risks: SAM3 may be weak on the chosen concept, which the screening measures before anything is built on it. A small, local concept (something carried, a vest) barely moves a whole-frame DINOv3 vector, so whole-frame selection may miss it where text search or foreground features ([holy_grail §4](holy_grail.md#4-the-main-risk-fixed-cameras)) wouldn't; the screening should look at that too.
+The student detects in one frame, so the concept must be visible in one frame. It comes in two kinds; examples such as a vest are not the target:
+
+```mermaid
+flowchart LR
+    C{"What makes it rare?"} -->|"the object itself"| A["An object COCO lacks<br/>stock finds none (recall near 0)"]
+    C -->|"a modifier on a COCO class"| B["A person with something rare:<br/>hi-vis vest, holding a box, on the phone<br/>stock fires on every person (precision near 0)"]
+```
+
+- **Modifiers (the user's idea):** every ordinary person becomes a hard negative, so negatives come free and the positives stay the scarce thing selection must find. "Action-like" concepts count only through the state one frame shows (holding a box). Actions that need time (picking up, carrying from A to B) are D-05's, after the holy grail.
+- **The teacher follows the kind.** SAM3 labels objects from a text prompt. A modifier needs SAM3 to find the person and something to judge the modifier: a second SAM3 prompt plus a rule (a vest box inside a person box), or a VLM on a padded crop (the user's hunch). Which one is measured on the chosen concept, not built up front.
+
+**Cost.** A new pool and test footage; a person checks a new test set. Risks: the teacher may be weak on the concept, measured before anything is built on it. A small concept barely moves a whole-frame DINOv3 vector, so whole-frame selection may miss it where crop features or text search wouldn't ([holy_grail §4](holy_grail.md#4-the-main-risk-fixed-cameras)); the curve shows whether it does.

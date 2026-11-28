@@ -8,7 +8,7 @@ flowchart TB
     W --> CK["checkpoints/"]
     W -.-> ST["store/ (from M1: runs, judgments, features)"]
     W --> BK["backups/ (human runs, dev/scripts/backup_human_runs.sh)"]
-    MED --> MEVA["meva/pool · meva/val · meva/test"]
+    MED --> MEVA["meva/pool · meva/val · meva/test · meva/annotations"]
     MED --> SMP["samples/ (quick-check images and videos)"]
     CK --> C1["sam3/ · yolo/"]
 ```
@@ -27,7 +27,7 @@ To re-download: `bash dev/scripts/pull_meva.sh` (needs only curl; skips files al
 - **Why this slice:** one site and two fixed cameras over a continuous hour is what raw CCTV looks like. The test footage comes from other days, so it shares no near-duplicate frames with the pool (D-13), and from five of them, so no single event dominates it (D-32).
 - **Other hours on the bucket** for G299 and G330 (checked 2026-11-26, clips per hour folder, both cameras): 03-05 at 10 and 11 h; 03-07 at 09, 11 (val, D-31) and 17 h (16:55–17:40; an empty gym, a few people crossing; pool and val since 6c); 03-11 at 11, 14 and 16 h; 03-12 at 10 h; 03-13 at 16 and 17 h; 03-15 at 15 h. 03-09 has only hour 10.
 - **Source:** the public S3 bucket `mevadata-public-01` ([AWS Open Data](https://registry.opendata.aws/mevadata/)), folder `drops-123-r13/`. Paper: [arXiv 2012.00914](https://arxiv.org/abs/2012.00914).
-- **Activity annotations** (37 types, for the actions work later) are not downloaded yet. Kitware publishes them separately.
+- **Annotations:** Kitware's activity spans (37 types) and object types for 769 clips on 24 cameras, from [meva-data-repo](https://gitlab.kitware.com/meva/meva-data-repo) at a pinned commit, in `workspace/media/meva/annotations/<commit>/` (14 MB; `pull_meva.sh` keeps `*.activities.yml` and `*.types.yml`, not the boxes). `workspace/media/meva/bucket_drops-123-r13.txt` lists the bucket's 3,956 clips. Read by [meva_rates.py](../scripts/meva_rates.py) (M5 step 1a).
 - **Licence:** CC BY 4.0. Attribution required: *"Multiview Extended Video with Activities" (MEVA) dataset by Kitware Inc. and the Intelligence Advanced Research Projects Activity (IARPA)*, licensed under CC BY 4.0.
 
 ## Samples

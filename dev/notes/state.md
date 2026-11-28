@@ -2,13 +2,13 @@
 
 > The handoff between sessions. The agent rewrites this file at the end of every session ([CLAUDE.md, "How we iterate"](../../CLAUDE.md#how-we-iterate)). Current truth only.
 
-**Updated:** 2026-11-27
+**Updated:** 2026-11-28
 
 ## Phase
 
 ```mermaid
 flowchart LR
-    E["M1 core + ingest<br/>✅ closed"] --> F["M2 filters + embeddings<br/>✅ closed"] --> G["M3 teacher + checked test set<br/>✅ closed"] --> H["M4 selection + student<br/>✅ closed"] --> I["M5 the proof, rare concept<br/>⏭ plan it"]
+    E["M1 core + ingest<br/>✅ closed"] --> F["M2 filters + embeddings<br/>✅ closed"] --> G["M3 teacher + checked test set<br/>✅ closed"] --> H["M4 selection + student<br/>✅ closed"] --> I["M5 the proof, rare concept<br/>▶ step 1b: contact sheet"]
     style I fill:#fde68a,color:#000
 ```
 
@@ -25,12 +25,11 @@ flowchart LR
 - **`m.delete(run)`** exists (refuses a run others depend on, and a person's work); superseded M4 runs deleted with the user's yes.
 
 ## Next
-1. **Plan M5, the proof on a rare concept COCO lacks** (D-17 rewritten, the user's yes 2026-11-27; [where_distillation_pays](ideas/where_distillation_pays.md)). First step: screen candidate concepts on MEVA (other sites, outdoor cameras, other hours): absent from COCO, rare in time but present dozens of times, labelled reasonably by SAM3, on test days too, easy to check. Then a small checked test set, then the curve.
-2. Read the parked-debt rows triggered by "M5 is planned" ([milestones/](milestones/README.md#parked-debt)) against the new task: the generic ones (spread across seeds and windows, box counts per method, cheap baselines, kcenter's outliers, metrics per method) carry over; the gym-specific budgets and cluster counts get re-chosen.
-3. **After M5:** crowds, as the "checked by a person" part of the same loop ([crowd_labelling](ideas/crowd_labelling.md)). Not planned yet (D-19).
+1. **M5 step 1b, the contact sheet** ([M5.md](milestones/M5.md)): 1a is done ([m5_candidates](../research/m5_candidates/README.md)): holding a heavy object and phone in use lead, door opening third. 1b shows the user a few frames per passing camera, to judge whether people are large enough for the state to show in one frame. Then you pick what goes to step 2, the teacher check.
+2. **After M5:** crowds, as the "checked by a person" part of the same loop ([crowd_labelling](ideas/crowd_labelling.md)). Not planned yet (D-19).
 
 ## Waiting on the user
-- **Commit:** the D-17 change of course (decisions, `holy_grail`, `where_distillation_pays`, ideas index, milestones, this file) and the follow-up audit's triage (report, fixes in `yolo/__init__.py`, `test_yolo.py`, `superseded_runs.py`, `docs/core.md`, the 6b write-up, D-40, parked debt).
+- **Commit:** M5's plan and step 1a (`M5.md`, the milestones index, parked debt moved into M5, D-17 widened, `where_distillation_pays`, ideas index, `heavy_data.md`, `pull_meva.sh`, the new `meva_rates.py` and `dev/research/m5_candidates/`, this file).
 
 ## Vendor feature requests (to the user)
 None open.

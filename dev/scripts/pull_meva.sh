@@ -28,4 +28,15 @@ pull drops-123-r13/2018-03-11/11/ "$D/test" 'school\.G(299|330)\.' 6   # 11:15-1
 pull drops-123-r13/2018-03-12/10/ "$D/test" 'school\.G(299|330)\.' 6   # 10:00-10:15
 pull drops-123-r13/2018-03-13/16/ "$D/test" 'school\.G(299|330)\.' 6   # 15:55-16:10
 pull drops-123-r13/2018-03-15/15/ "$D/test" 'school\.G(299|330)\.' 6   # 14:55-15:10
+
+# Annotations (M5): Kitware's evaluation-level activity and object-type files, pinned to one commit
+# of meva-data-repo. Only *.activities.yml and *.types.yml are kept (geom.yml, the boxes, is the bulk).
+ANN_SHA=421841a75577b697c314e952e585aecbb1b99e17
+A="$D/annotations/$ANN_SHA"
+if [ -d "$A" ]; then echo "skip $A"; else
+  mkdir -p "$A.part"
+  curl -s --fail "https://gitlab.kitware.com/api/v4/projects/4078/repository/archive.tar.gz?sha=$ANN_SHA&path=annotation/DIVA-phase-2/MEVA/kitware" \
+    | tar -xz -C "$A.part" --strip-components=1 --wildcards '*.activities.yml' '*.types.yml' '*list-of-annotated-meva-clips.txt'
+  mv "$A.part" "$A" && echo "ok $A"
+fi
 echo DONE
