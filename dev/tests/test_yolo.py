@@ -81,11 +81,37 @@ def test_train_files_weights_metrics_and_leaves_the_export_untouched(
     ("kwargs", "error"),
     [({"imgsz": 650}, "multiple of 32"), ({"epochs": 0}, "epochs"), ({"batch": True}, "batch"),
      ({"optimizer": "auto"}, "never 'auto'"), ({"lr0": 0}, "lr0 must be above 0"), ({"momentum": 1.0}, "momentum"),
-     ({"accumulate": 0}, "accumulate")],
+     ({"accumulate": 0}, "accumulate"), ({"epoch_images": 0}, "epoch_images"), ({"epoch_images": 2.5}, "epoch_images")],
 )
 def test_train_checks_arguments(m: Master, exported: Run, checkpoint: Path, kwargs: dict, error: str) -> None:
     with pytest.raises(ValueError, match=error):
         yolo.train(m, exported, **{"model": checkpoint, "epochs": 2, "imgsz": 640, "batch": 4, "seed": 0, **kwargs})
+
+
+def test_train_repeats_a_small_set_to_fill_an_epoch(
+    m: Master, exported: Run, checkpoint: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict = {}
+    fake = _fake_job(seen)
+
+    def run(job_dir: Path, spec_file: Path) -> None:
+        data = Path(json.loads(spec_file.read_text())["data"]).parent
+        seen["images"] = sorted(p.name for p in (data / "images" / "train").iterdir())
+        seen["labels"] = {p.name: p.read_text() for p in (data / "labels" / "train").glob("*.txt")}
+        seen["val"] = len(list((data / "images" / "val").iterdir()))
+        fake(job_dir, spec_file)
+
+    monkeypatch.setattr(YOLO_MODULE, "run_job", run)
+    n_val = len(list((m.layout.run_dir(exported.id) / "files" / "images" / "val").iterdir()))
+    trained = yolo.train(m, exported, model=checkpoint, epochs=2, imgsz=640, batch=8, seed=0, epoch_images=20)
+    # 8 frames, at least 20 per epoch: each frame 3 times (24), labels with it; val untouched
+    assert len(seen["images"]) == 24 and seen["val"] == n_val
+    stem = seen["images"][0].removesuffix(".jpg")
+    assert seen["labels"][f"{stem}.txt"] == seen["labels"][f"{stem}_r1.txt"] == seen["labels"][f"{stem}_r2.txt"]
+    assert trained.config["epoch_images"] == 20 and trained.config["repeats"] == 3
+
+    plain = yolo.train(m, exported, model=checkpoint, epochs=2, imgsz=640, batch=8, seed=0, epoch_images=5)
+    assert plain.config["repeats"] == 1 and len(seen["images"]) == 8  # already at least 5: no repeats
 
 
 def test_train_needs_an_export(m: Master, exported: Run, checkpoint: Path) -> None:

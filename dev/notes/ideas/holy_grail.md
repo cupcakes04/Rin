@@ -81,7 +81,7 @@ This is the most likely place the idea fails at first, and the most interesting 
 | Fixed part | Value |
 |---|---|
 | Class | a rare concept COCO lacks, chosen in M5 (M1–M4: person) |
-| Student | yolo26s from the stock checkpoint, `imgsz` 1280, batch 8, 50 epochs, for every method, seed and budget (D-40; fallback RF-DETR) |
+| Student | yolo26s from the stock checkpoint, `imgsz` 1280, batch 8, 50 epochs, small sets repeated to 500 images per epoch, for every method, seed and budget (D-40; fallback RF-DETR) |
 | Pool (M1–M4) | MEVA school site, cameras G299 and G330, 2018-03-07: a busy hour and a quiet half-hour (D-41, [../heavy_data.md](../heavy_data.md)) |
 | Test set (M1–M4) | Same cameras, **other days**: 300 random frames from five days (D-32), SAM3's labels checked by a person, crowds as ignore regions (D-34); run `20261127-094340-human.annotate-64f9`. Selection never touches it (D-13) |
 | Val set (M1–M4) | The pool day's 11:30–11:40 and 17:00–17:10, both cameras (321 candidates), SAM3 labels unchecked; only picks each student's checkpoint (D-31) |

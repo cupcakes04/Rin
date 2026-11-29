@@ -14,6 +14,7 @@ the export is a finished run that nothing may change (D-23).
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 from pathlib import Path
@@ -56,6 +57,7 @@ def train(
     momentum: float = 0.9,
     warmup_bias_lr: float = 0.0,
     accumulate: int = 8,
+    epoch_images: int | None = None,
     tags: dict[str, Any] | None = None,
 ) -> Run:
     """Train `model` (a stock checkpoint file, e.g. workspace/checkpoints/yolo/yolo26s.pt) on the
@@ -65,7 +67,12 @@ def train(
 
     The optimizer is stated, never Ultralytics' "auto" (D-40): `optimizer`, `lr0`, `momentum`
     and `warmup_bias_lr` default to what "auto" picked for M4's runs, and `accumulate` batches
-    make one optimizer step (8 batches of 8: Ultralytics' default of 64 images per step)."""
+    make one optimizer step (8 batches of 8: Ultralytics' default of 64 images per step).
+
+    `epoch_images`: a training set smaller than this is repeated (each frame hard-linked again,
+    with its labels) until one epoch shows at least this many images, so every budget trains
+    the same number of steps with the same schedule and val passes; only the frames differ
+    (D-40). Augmentation makes each repeat a different view. None: no repeats."""
     if export.step != "export.yolo":
         raise TypeError(f"train needs an export.yolo run; {export.id} is {export.step}")
     model = Path(model).resolve()
@@ -84,16 +91,23 @@ def train(
             raise ValueError(f"{name} must be a number in [0, 1), got {value!r}")
     if lr0 == 0:
         raise ValueError("lr0 must be above 0")
+    if epoch_images is not None and (not isinstance(epoch_images, int) or isinstance(epoch_images, bool) or epoch_images < 1):
+        raise ValueError(f"epoch_images must be None or a positive integer, got {epoch_images!r}")
 
     source = m.layout.run_dir(export.id) / "files"
+    n_train = len(list((source / "images" / "train").glob("*.jpg")))
+    if not n_train:
+        raise ValueError(f"{export.id} has no training images")
+    repeats = 1 if epoch_images is None else max(1, math.ceil(epoch_images / n_train))
     config = {"epochs": epochs, "imgsz": imgsz, "batch": batch, "seed": seed, "workers": workers, "patience": 0,
               "optimizer": optimizer, "lr0": lr0, "momentum": momentum, "warmup_bias_lr": warmup_bias_lr,
-              "accumulate": accumulate}
+              "accumulate": accumulate, "epoch_images": epoch_images, "repeats": repeats}
     with m.writer(step="yolo.train", config=config, inputs=[export.id], tags=tags,
                   model=model.stem, checkpoint=m.layout.relative_media_path(model)) as w:
         w.add_provenance(checkpoint_sha256=file_sha256(model))
         data = w.tmp_dir / "data"
         _copy_export(source, data)
+        _repeat_train(data, repeats)
         spec = {"verb": "train", "data": str(data / "data.yaml"), "model": str(model), **config}
         spec_file = w.tmp_dir / "spec.json"
         spec_file.write_text(json.dumps(spec))
@@ -140,6 +154,16 @@ def _clamped(box: list[float]) -> list[float]:
     if any(not -BOX_SLACK <= v <= 1 + BOX_SLACK for v in box):
         raise ValueError(f"The job returned a box outside [0, 1]: {box}")
     return [min(max(v, 0.0), 1.0) for v in box]
+
+
+def _repeat_train(data: Path, repeats: int) -> None:
+    """Each training image and its labels `repeats` times in all: copy r is <name>_r<r>."""
+    images, labels = data / "images" / "train", data / "labels" / "train"
+    originals = sorted(images.glob("*.jpg"))
+    for r in range(1, repeats):
+        for image in originals:
+            os.link(image, images / f"{image.stem}_r{r}.jpg")
+            shutil.copyfile(labels / f"{image.stem}.txt", labels / f"{image.stem}_r{r}.txt")
 
 
 def _copy_export(source: Path, target: Path) -> None:

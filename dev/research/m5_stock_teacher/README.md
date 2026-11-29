@@ -40,4 +40,4 @@ Neither puts a box scoring at least 0.5 on a frame without forklifts. On the dat
 
 - **The teacher is good, and its gate is a dial:** at 0.5 it is nearly always right and finds three forklifts in four; at 0.3 it finds 85% at precision 0.79. Its misses are the medium-sized, far forklifts. Students inherit that boundary; what lies beyond it is where a person's labels would add something (round 2, M6).
 - **Stock is weak on forklifts but not blind:** a big, clear forklift often gets a confident "truck" box. Its AP50 sits just above the threshold because AP rewards a few confident right boxes; its recall at any usable score is under a fifth.
-- **The dataset's own boxes are not training labels as they stand:** they would teach a student to box hidden forklifts. Training on them (the oracle arm) needs a visibility filter first.
+- **The dataset's own boxes are not training labels as they stand:** they would teach a student to box hidden forklifts. So M5 has no arm trained on them (the user, 2026-11-29).

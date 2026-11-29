@@ -260,7 +260,7 @@ for (meth, s), picks in sel.items():
                          gate="score >= 0.5", duplicate_iou=0.7)   # D-39: no size gate; near-duplicates keep the higher score
         exp     = export.yolo(m, ds, classes=["person"], val=val_ds, tags=tags)   # val_ds: D-31's clips, same gate
         student = yolo.train(m, exp, model="workspace/checkpoints/yolo/yolo26s.pt",
-                             epochs=50, imgsz=1280, batch=8, seed=s, tags=tags)      # D-40
+                             epochs=50, imgsz=1280, batch=8, seed=s, epoch_images=500, tags=tags)  # D-40
         preds   = yolo.predict(m, student, checked, imgsz=1280, tags=tags)          # on the test frames
         evaluate.coco(m, preds, test_exp, tags=tags)         # COCO scoring, crowd regions ignored (D-34)
 ```
