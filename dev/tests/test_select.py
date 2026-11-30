@@ -68,9 +68,11 @@ def _on_a_line(m: Master, frames: Run) -> Run:
 def test_random_takes_cameras_in_turns_and_needs_no_vectors(m: Master, frames: Run) -> None:
     sel = curate.select(m, frames, None, method="random", n_max=28, seed=3)
     picks = _picks(m, sel)
-    assert [c for c, _ in picks[:24]] == ["A", "B"] * 12  # B's 12 frames run out, A's last 4 follow
+    turns = [c for c, _ in picks[:24]]
+    assert turns == [turns[0], turns[1]] * 12 and set(turns[:2]) == {"A", "B"}  # B's 12 run out, A's last 4 follow
     assert sorted(picks) == sorted((c, i) for _, i, c in _keys(m, frames))
-    assert sel.config == {"method": "random", "n_max": 28, "seed": 3} and sel.inputs == [frames.id]
+    assert sel.config == {"method": "random", "n_max": 28, "seed": 3, "scope": "stream", "stream_order": "seeded"}
+    assert sel.inputs == [frames.id]
     assert _picks(m, curate.select(m, frames, None, method="random", n_max=28, seed=3)) == picks
     assert _picks(m, curate.select(m, frames, None, method="random", n_max=28, seed=4)) != picks
 
@@ -95,7 +97,7 @@ def test_select_reads_only_pool_frames(m: Master, workspace: Path) -> None:
 def test_kcenter_picks_the_farthest_frame_each_time_per_camera_in_turns(m: Master, frames: Run) -> None:
     sel = curate.select(m, frames, _on_a_line(m, frames), method="kcenter", n_max=20, seed=0)
     picks = _picks(m, sel)
-    assert [c for c, _ in picks[:8]] == ["A", "B"] * 4  # cameras take turns
+    assert {c for c, _ in picks[0:2]} == {c for c, _ in picks[2:4]} == {"A", "B"}  # cameras take turns
     for cam, last in (("A", 15), ("B", 11)):
         order = [i for c, i in picks if c == cam]
         for k in range(1, len(order)):  # each pick is a farthest frame from the earlier ones
@@ -123,6 +125,30 @@ def test_kmeans_stratified_takes_one_frame_per_cluster_first(m: Master, frames: 
     assert len(set(picks)) == 28 and sel.config["clusters"] == 4
 
 
+def test_streams_take_turns_in_an_order_the_seed_shuffles(m: Master, frames: Run) -> None:
+    firsts = {_picks(m, curate.select(m, frames, None, method="random", n_max=2, seed=s))[0][0] for s in range(12)}
+    assert firsts == {"A", "B"}  # name order would always start with A
+
+
+def test_pool_scope_ranks_all_frames_as_one(m: Master, frames: Run) -> None:
+    """Pool scope: kcenter's farthest-point order over both cameras, no turns. B sits 100 away,
+    so the second pick is B's far end or A's, wherever the first was; then the farthest again."""
+    sel = curate.select(m, frames, _on_a_line(m, frames), method="kcenter", n_max=6, seed=0, scope="pool")
+    picks = _picks(m, sel)
+    pos = {(c, i): i + (100 if c == "B" else 0) for c, i in picks}
+    for k in range(1, len(picks)):
+        everything = {(c, i): i + (100 if c == "B" else 0) for _, i, c in _keys(m, frames)}
+        dist = {f: min(abs(v - pos[p]) for p in picks[:k]) for f, v in everything.items() if f not in picks[:k]}
+        assert dist[picks[k]] == max(dist.values())
+    assert sel.config["scope"] == "pool" and "stream_order" not in sel.config
+    blob = {i: i // 4 for i in range(16)}
+    emb = _embedding(m, frames, {(c, i): [10 * blob[i] + 0.01 * i + (1000 if c == "B" else 0), 0]
+                                 for _, i, c in _keys(m, frames)})
+    sel = curate.select(m, frames, emb, method="kmeans_stratified", n_max=7, seed=2, clusters=7, scope="pool")
+    groups = {(c, blob[i]) for c, i in _picks(m, sel)}
+    assert len(groups) == 7  # A's 4 blobs and B's 3, one frame each
+
+
 def test_the_same_seed_picks_the_same_frames(m: Master, frames: Run) -> None:
     emb = _on_a_line(m, frames)
     for method, extra in (("kcenter", {}), ("kmeans_stratified", {"clusters": 3})):
@@ -139,6 +165,7 @@ def test_the_same_seed_picks_the_same_frames(m: Master, frames: Run) -> None:
         ({"method": "kmeans_stratified"}, "needs clusters"),
         ({"method": "random", "n_max": 29}, "n_max must be between"),
         ({"method": "random", "seed": True}, "seed must be"),
+        ({"method": "random", "scope": "camera"}, "scope must be"),
     ],
 )
 def test_select_checks_arguments(m: Master, frames: Run, kwargs: dict, error: str) -> None:

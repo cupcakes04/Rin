@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-    M3["M3<br/>teacher + checked test set"] --> M4["M4<br/>selection + student"] --> M5["M5<br/>the proof"] --> M6["M6<br/>the loop"]
+    M3["M3<br/>teacher + checked test set"] --> M4["M4<br/>selection + student"] --> M5["M5<br/>the proof"] --> M6["M6<br/>new concepts"] --> M7["M7<br/>before the teacher,<br/>real footage"] --> M8["M8<br/>the loop"]
     style M5 fill:#fde68a,color:#000
 ```
 
@@ -16,8 +16,10 @@ flowchart LR
 |---|---|---|---|
 | M3 | Teacher + checked test set | The store is safe for human work; SAM3 labels the test footage; the user checks every frame and the result is stored; SAM3's cost and misses are measured | closed 2026-11-26: test set `20261127-094340-human.annotate-64f9` ([research](../../research/m3_checked_test_set/README.md)) |
 | M4 | Selection + student | Three ranked selection methods; SAM3 on every candidate; YOLO export and training; COCO scoring of the test set; one student per budget with a test mAP | closed 2026-11-27 after the audit's fixes (step 6): [m4_selection](../../research/m4_selection/README.md), [m4_training_labels](../../research/m4_training_labels/README.md), [m4_first_curve](../../research/m4_first_curve/README.md) |
-| M5 | The proof, on forklifts | Stock's gap and the teacher measured on forklifts (Smart Spaces, synthetic); pool, val, test split by scene; AP against label budget per method, 3 seeds; an honest verdict (D-17) | running: [M5.md](M5.md), step 2: the truth needs a person's check |
-| M6 | The loop | Uncertainty mining for round 2 | — |
+| M5 | The proof, on forklifts | Stock's gap and the teacher measured on forklifts (Smart Spaces, synthetic); pool, val, test split by scene; AP against label budget per method, 3 seeds; an honest verdict (D-17) | running: [M5.md](M5.md), step 5: the curves |
+| M6 | New concepts on Smart Spaces | The pallet jack, then hi-vis vests and hard hats: checked test set, stock and teacher, a text shortlist measured, the curve (D-45) | draft: [M6.md](M6.md) |
+| M7 | Before the teacher, on real footage | A cost table per hour of real idle footage: frames that reach SAM3 and the concept's appearances kept, for the sampling rate, motion filter, dedupe and M6's shortlist, alone and chained; no students (D-46). Footage from a desk search during M6 | — |
+| M8 | The loop | Uncertainty mining for round 2 | — |
 
 What is built so far is described in [docs/](../../../docs/core.md). The API every milestone builds towards is [usage.md](../usage.md), on the data model in [data_model.md](../data_model.md). Both stay in `dev/notes/` as the design target, because they describe parts not built yet. Root `docs/` only describes what exists: each milestone adds what it built there (install, the calls and tables that now work).
 
@@ -40,5 +42,5 @@ Shortcuts that are fine to leave until their trigger happens. Each milestone sta
 | The write-time check covers boxes only, not polygons or keypoints ([audit §4.4](../../audits/2026-11-26-m3.md#4-lessons-from-rin_v1-worth-carrying-into-m4m5)) | Sapiens2 or another servant writes keypoints | Extend `conform()` with v1's checks (`rin_v1/src/rin/data/core/recorder.py:76-88`) |
 | A student may learn better with crowds as ignore regions in training too (the user's doubt, 2026-11-26); YOLO has no ignore regions, and SAM3 marks no crowds | M5 shows the students' errors gather in crowded frames | Find crowds in training frames (no teacher marks them) and grey them out of the image, or drop those frames |
 | The verdict holds for one student, yolo26s (D-40); the user would like larger YOLO sizes (their GPU fits up to x) and RF-DETR tried too (2026-11-27) | M5's verdict exists (or YOLO hits a dead end, D-17) | Repeat the curve for one larger YOLO and RF-DETR (a `rfdetr.train` servant; RF-DETR wants `train/ valid/ test/` with `_annotations.coco.json`, [lessons](../lessons/rin_v1.md)). Read the user's own RF-DETR engine first: `~/projects/vision_pipeline/src/avp/ai/engines/rfdetr.py` |
-| `yolo.train` changes into the checkpoint's folder so Ultralytics finds `yolo26n.pt`; from another run's `best.pt` it would download into that finished run ([audit 2026-11-27 §2.4](../../audits/2026-11-27.md#24-yolotrains-oschdirpathspecmodelparent-will-write-yolo26npt-into-an-immutable-run-folder-if-fine-tuning-from-a-student-medium)) | A student is trained from another `yolo.train` run (M6) | Run in the job's temporary folder with a link to `yolo26n.pt` |
+| `yolo.train` changes into the checkpoint's folder so Ultralytics finds `yolo26n.pt`; from another run's `best.pt` it would download into that finished run ([audit 2026-11-27 §2.4](../../audits/2026-11-27.md#24-yolotrains-oschdirpathspecmodelparent-will-write-yolo26npt-into-an-immutable-run-folder-if-fine-tuning-from-a-student-medium)) | A student is trained from another `yolo.train` run (the loop milestone) | Run in the job's temporary folder with a link to `yolo26n.pt` |
 | `export.yolo` writes train and val into one frame set and one instances table, with no split column ([audit 2026-11-27 §2.6](../../audits/2026-11-27.md#26-exportyolo-mixes-train-and-val-into-one-frame_sets-and-one-instances-table-lowmedium)) | Something reads an export's frames or boxes by split | A split column, or two frame sets |

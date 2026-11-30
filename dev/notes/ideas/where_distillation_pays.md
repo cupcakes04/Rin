@@ -40,4 +40,4 @@ flowchart LR
 
 **Cost.** A new pool and test footage; a person checks a new test set. Risks: the teacher may be weak on the concept, measured before anything is built on it. A small concept barely moves a whole-frame DINOv3 vector, so whole-frame selection may miss it where crop features or text search wouldn't ([holy_grail §4](holy_grail.md#4-the-main-risk-fixed-cameras)); the curve shows whether it does.
 
-**Next concepts on Smart Spaces, after M5** (the user, 2026-11-29; a milestone of their own, not part of M5): the same pool, val and method on (1) a physical modifier, workers in hi-vis vests and hard hats (2025 scenes, [m5_pool](../../research/m5_pool/README.md)), and (2) a rarer object, the yellow pallet jack (`PalletTruck`, in 7.9% of camera-frames against forklift's 25%, [m5_datasets](../../research/m5_datasets/README.md)). Each needs SAM3 on the pool again (about 3 h) and a person's check of a new test set.
+**Next concepts on Smart Spaces, after M5** (the user, 2026-11-29): a milestone of their own, planned as [M6](../milestones/M6.md) (D-45).

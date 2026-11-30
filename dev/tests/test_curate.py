@@ -71,6 +71,19 @@ def test_keep_refuses_a_where_nothing_passes(m: Master, every_frame: Run) -> Non
         curate.keep(m, scores, where="dark > 2")
 
 
+def test_top_ranks_frames_by_a_score_highest_first(m: Master, every_frame: Run) -> None:
+    scores = curate.score_frames(m, every_frame, ["motion", "dark"])
+    s = _scores(m, scores)
+    ranked = curate.top(m, every_frame, scores, name="dark", n_max=5)
+    df = ranked.frame_set().df().merge(m.sql("SELECT media_id, path FROM media").df(), on="media_id").sort_values("rank")
+    values = [s[(Path(p).name, i, "dark")] for p, i in zip(df["path"], df["frame_idx"])]
+    assert list(df["rank"]) == list(range(5)) and values == sorted(values, reverse=True)
+    assert values[:3] == [1.0, 1.0, 1.0]  # cfr.mkv frames 0, 1 and the still image
+    assert ranked.config == {"name": "dark", "n_max": 5} and ranked.inputs == [every_frame.id, scores.id]
+    with pytest.raises(ValueError, match="no 'motion' score"):  # the still image has none
+        curate.top(m, every_frame, scores, name="motion", n_max=5)
+
+
 # --- frame cache -----------------------------------------------------------------------------
 
 

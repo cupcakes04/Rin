@@ -1,10 +1,13 @@
 """curate.select: a ranked selection of frames for labelling (D-28, D-38).
 
 Every method writes a frame set whose `rank` orders the picks, so budget N is the first N.
-Every method works on each stream (one camera, day and split) alone, and the streams take
-turns in the merged ranking, so every budget is spread evenly over the cameras and methods
-differ only in the order within a stream (D-38). `kcenter` and `kmeans_stratified` use
-Euclidean distance between raw vectors; `random` uses none. Only `pool` frames are selected.
+With scope "stream", every method works on each stream (one camera, day and split) alone, and
+the streams take turns in the merged ranking, in an order shuffled by the seed, so every budget
+is spread evenly over the cameras and methods differ only in the order within a stream. With
+scope "pool", the method ranks all frames as one: needed when there are more cameras than the
+budget, where one frame per camera leaves a method nothing to choose (D-38). `kcenter` and
+`kmeans_stratified` use Euclidean distance between raw vectors; `random` uses none. Only `pool`
+frames are selected.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from rin.master import Master
 from rin.run import Run
 
 METHODS = ("random", "kcenter", "kmeans_stratified")
+SCOPES = ("stream", "pool")
 KMEANS_ITERATIONS = 100
 """At most this many k-means updates; it stops earlier once no frame changes cluster."""
 
@@ -33,19 +37,23 @@ def select(
     seed: int,
     clusters: int | None = None,
     kind: str = "cls",
+    scope: str = "stream",
 ) -> Run:
     """Rank up to `n_max` frames of frame set `frames` with `method`, using `emb`'s `kind` vectors
-    (`emb` is None for `random`, which uses no vectors).
+    (`emb` is None for `random`, which uses no vectors), within each stream or over the whole
+    pool (`scope`, see the module's text).
 
-    random:            per stream, a random order.
-    kcenter:           per stream, farthest-point: a first frame drawn by `seed`, then again and
+    random:            a random order.
+    kcenter:           farthest-point: a first frame drawn by `seed`, then again and
                        again the frame farthest from every frame picked so far.
-    kmeans_stratified: per stream, k-means into `clusters` groups; then rounds of one frame per
+    kmeans_stratified: k-means into `clusters` groups; then rounds of one frame per
                        cluster, clusters in a random order, frames drawn at random inside a
                        cluster. `clusters` is required for it, and refused for the others.
     """
     if method not in METHODS:
         raise ValueError(f"method must be one of {METHODS}, got {method!r}")
+    if scope not in SCOPES:
+        raise ValueError(f"scope must be one of {SCOPES}, got {scope!r}")
     for name, value in (("n_max", n_max), ("seed", seed)):
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             raise ValueError(f"{name} must be a non-negative integer, got {value!r}")
@@ -76,7 +84,9 @@ def select(
     if not_pool:
         raise ValueError(f"{frames.id} holds {[r[0] for r in not_pool]} frames; selection reads only pool frames")
 
-    config = {"method": method, "n_max": n_max, "seed": seed}
+    config = {"method": method, "n_max": n_max, "seed": seed, "scope": scope}
+    if scope == "stream":
+        config["stream_order"] = "seeded"  # before 2026-11-29 streams took turns in name order
     if emb is not None:
         config["kind"] = kind
     if clusters is not None:
@@ -102,9 +112,10 @@ def select(
         vectors = emb.vectors() if emb is not None else None
         by_stream: dict[str, list[int]] = defaultdict(list)
         for i, (_, _, _, stream) in enumerate(rows):
-            by_stream[stream].append(i)
+            by_stream[stream if scope == "stream" else "pool"].append(i)
+        names = sorted(by_stream)
         ranked = []
-        for stream in sorted(by_stream):
+        for stream in [names[k] for k in rng.permutation(len(names))]:
             members = by_stream[stream]
             n = min(n_max, len(members))
             if method == "random":

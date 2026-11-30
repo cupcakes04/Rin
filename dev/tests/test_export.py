@@ -147,3 +147,51 @@ def test_export_refuses_a_class_it_was_not_given(m: Master, setup: dict[str, Run
     with pytest.raises(ValueError, match="not in"):
         export.yolo(m, train, classes=["car"], val=val)
     assert not any(m.layout.tmp.iterdir())
+
+
+def test_with_labels_keeps_the_frames_where_a_box_passes(m: Master, setup: dict[str, Run]) -> None:
+    kept = curate.with_labels(m, setup["pool"], setup["labels"], where="class = 'person' AND score >= 0.5")
+    pool = setup["pool"].frame_set().df()
+    assert sorted(kept.frame_set().df()["frame_idx"]) == sorted(i for i in pool["frame_idx"] if i % 4 != 3)
+    assert kept.frame_set().df()["rank"].isna().all()
+    assert kept.config == {"where": "class = 'person' AND score >= 0.5"}
+    assert kept.inputs == [setup["pool"].id, setup["labels"].id]
+    with pytest.raises(ValueError, match="No frame"):
+        curate.with_labels(m, setup["pool"], setup["labels"], where="score >= 0.95")
+    with pytest.raises(ValueError, match="where must be"):
+        curate.with_labels(m, setup["pool"], setup["labels"], where=" ")
+    with pytest.raises(TypeError, match="no instances"):
+        curate.with_labels(m, setup["pool"], setup["pool"], where="score >= 0.5")
+
+
+def test_with_labels_refuses_frames_the_labels_never_saw(m: Master, setup: dict[str, Run], workspace: Path) -> None:
+    folder = workspace / "media" / "Q"
+    folder.mkdir()
+    make_clip(folder / "Q.mkv", CFR_STARTS_MS[:4], rate=10)
+    other = core.sample(m, core.ingest(m, folder, split="pool", describe=lambda p: {
+        "site": "gym", "camera": "G2", "started_at": datetime(2018, 3, 7, 12, 0)}), fps=10)
+    with pytest.raises(ValueError, match="didn't label 4 frames"):
+        curate.with_labels(m, other, setup["labels"], where="score >= 0.5")
+
+
+def test_mix_keeps_the_shares_in_every_prefix(m: Master, setup: dict[str, Run]) -> None:
+    held = curate.with_labels(m, setup["pool"], setup["labels"], where="score >= 0.5")
+    empty = curate.difference(m, setup["pool"], [held])          # every fourth frame: 4 of 16
+    a = curate.random(m, held, n=len(held), seed=0)
+    b = curate.random(m, empty, n=len(empty), seed=0)
+    mixed = curate.mix(m, [a, b], shares=[0.75, 0.25])
+    df = mixed.frame_set().df().sort_values("rank")
+    is_empty = [i % 4 == 3 for i in df["frame_idx"]]
+    assert all(abs(sum(is_empty[:n]) - n / 4) < 1 for n in range(1, 17))   # the first N hold about N/4 empty
+    assert sum(is_empty[:8]) == 2 and sum(is_empty) == 4
+    held_order = a.frame_set().df().sort_values("rank")["frame_idx"].tolist()
+    assert [i for i, e in zip(df["frame_idx"], is_empty) if not e] == held_order   # each set keeps its order
+    assert mixed.config == {"shares": [0.75, 0.25]} and mixed.inputs == [a.id, b.id]
+    short = curate.mix(m, [a, curate.random(m, empty, n=2, seed=0)], shares=[0.75, 0.25])
+    assert len(short) == 10    # stops when the set it needs next, the 2 empty frames, has run out
+    with pytest.raises(ValueError, match="sum to 1"):
+        curate.mix(m, [a, b], shares=[0.8, 0.3])
+    with pytest.raises(ValueError, match="shares frames"):
+        curate.mix(m, [a, a], shares=[0.5, 0.5])
+    with pytest.raises(ValueError, match="without a rank"):
+        curate.mix(m, [held, b], shares=[0.5, 0.5])

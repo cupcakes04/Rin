@@ -55,4 +55,4 @@ Optimistic: the flag thresholds were picked on these same frames. The next check
 
 ## When to pick it up
 
-After M3 step 4 (the data exists), as an analysis; as a feature, when labelling footage beyond the test set by hand becomes the bottleneck (M6, the loop).
+After M3 step 4 (the data exists), as an analysis; as a feature, when labelling footage beyond the test set by hand becomes the bottleneck (the loop milestone).

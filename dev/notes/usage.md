@@ -1,8 +1,8 @@
 # Usage draft: the holy grail loop as a notebook
 
-> **Agreed with the user in M0 (2026-11-24).** This is the notebook the holy grail loop *should* read like once M1–M6 are built; the code gets written to match it, not the other way round. Each milestone turns its part into a real notebook and updates this file where reality differed; changes to the API need the user's OK (D-15, [direction §6](direction.md#6-roles)). The tables it implies are in [data_model.md](data_model.md); its design calls are D-22 … D-30 in [decisions.md](decisions.md).
+> **Agreed with the user in M0 (2026-11-24).** This is the notebook the holy grail loop *should* read like once the milestones up to the loop are built; the code gets written to match it, not the other way round. Each milestone turns its part into a real notebook and updates this file where reality differed; changes to the API need the user's OK (D-15, [direction §6](direction.md#6-roles)). The tables it implies are in [data_model.md](data_model.md); its design calls are D-22 … D-30 in [decisions.md](decisions.md).
 
-**How to read it.** Each cell is followed by three lines: what it does, why it is there, and what breaks without it. Numbers marked `# placeholder` are not measured yet; the milestone in the comment measures them. Parts A and B are close to what M1–M3 will build. Parts C3 and D are sketches that M4–M6 will reshape.
+**How to read it.** Each cell is followed by three lines: what it does, why it is there, and what breaks without it. Numbers marked `# placeholder` are not measured yet; the milestone in the comment measures them. Parts A and B are close to what M1–M3 will build. Parts C3 and D are sketches that M4 to the loop milestone will reshape.
 
 ```mermaid
 flowchart LR
@@ -289,14 +289,14 @@ res.plot_curve(x="n", y="map", group="method", band="spread")
 
 ---
 
-## Part D · Round 2 (sketch: M6 reshapes this)
+## Part D · Round 2 (sketch: the loop milestone reshapes this)
 
 ```python
 best       = m.best_run(step="yolo.train", where="tags->>'method' = 'kcenter' AND tags->>'n' = '500'")
 picked     = m.dataset(labels=[pool_labels], frames=sel[("kcenter", 0)], top=500, ...).frames
 unpicked   = curate.minus(m, cands, picked)
 preds      = yolo.predict(m, best, unpicked, conf_floor=0.05)
-hard       = curate.mine(m, preds, method="uncertain", band=(0.3, 0.6), n_max=250)        # placeholders: M6
+hard       = curate.mine(m, preds, method="uncertain", band=(0.3, 0.6), n_max=250)        # placeholders: the loop milestone
 # also possible: frames where preds and pool_labels disagree (SAM3 already labelled them, D-37)
 ds2        = m.dataset(labels=[pool_labels], frames=curate.union(m, [picked, hard]), ...)
 ```
