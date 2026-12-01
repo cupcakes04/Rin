@@ -14,12 +14,12 @@ the export is a finished run that nothing may change (D-23).
 from __future__ import annotations
 
 import json
-import math
 import os
 import shutil
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pyarrow as pa
 
 from rin.master import Master
@@ -70,9 +70,10 @@ def train(
     make one optimizer step (8 batches of 8: Ultralytics' default of 64 images per step).
 
     `epoch_images`: a training set smaller than this is repeated (each frame hard-linked again,
-    with its labels) until one epoch shows at least this many images, so every budget trains
-    the same number of steps with the same schedule and val passes; only the frames differ
-    (D-40). Augmentation makes each repeat a different view. None: no repeats."""
+    with its labels) until one epoch shows exactly this many images: whole copies, then the
+    remainder from frames drawn by `seed`. So every budget trains the same number of steps with
+    the same schedule and val passes, whether or not it divides `epoch_images`; only the frames
+    differ (D-40). Augmentation makes each repeat a different view. None: no repeats."""
     if export.step != "export.yolo":
         raise TypeError(f"train needs an export.yolo run; {export.id} is {export.step}")
     model = Path(model).resolve()
@@ -98,16 +99,18 @@ def train(
     n_train = len(list((source / "images" / "train").glob("*.jpg")))
     if not n_train:
         raise ValueError(f"{export.id} has no training images")
-    repeats = 1 if epoch_images is None else max(1, math.ceil(epoch_images / n_train))
+    # whole copies, then `extra` frames once more (audit 2026-11-30 §2.4: rounding up gave 400
+    # frames 1.6x the steps of 500)
+    repeats, extra = (1, 0) if epoch_images is None or n_train >= epoch_images else divmod(epoch_images, n_train)
     config = {"epochs": epochs, "imgsz": imgsz, "batch": batch, "seed": seed, "workers": workers, "patience": 0,
               "optimizer": optimizer, "lr0": lr0, "momentum": momentum, "warmup_bias_lr": warmup_bias_lr,
-              "accumulate": accumulate, "epoch_images": epoch_images, "repeats": repeats}
+              "accumulate": accumulate, "epoch_images": epoch_images, "repeats": repeats, "extra": extra}
     with m.writer(step="yolo.train", config=config, inputs=[export.id], tags=tags,
                   model=model.stem, checkpoint=m.layout.relative_media_path(model)) as w:
         w.add_provenance(checkpoint_sha256=file_sha256(model))
         data = w.tmp_dir / "data"
         _copy_export(source, data)
-        _repeat_train(data, repeats)
+        _repeat_train(data, repeats, extra, seed)
         spec = {"verb": "train", "data": str(data / "data.yaml"), "model": str(model), **config}
         spec_file = w.tmp_dir / "spec.json"
         spec_file.write_text(json.dumps(spec))
@@ -156,14 +159,17 @@ def _clamped(box: list[float]) -> list[float]:
     return [min(max(v, 0.0), 1.0) for v in box]
 
 
-def _repeat_train(data: Path, repeats: int) -> None:
-    """Each training image and its labels `repeats` times in all: copy r is <name>_r<r>."""
+def _repeat_train(data: Path, repeats: int, extra: int, seed: int) -> None:
+    """Each training image and its labels `repeats` times in all, then `extra` of them (drawn by
+    `seed`) once more: copy r is <name>_r<r>."""
     images, labels = data / "images" / "train", data / "labels" / "train"
     originals = sorted(images.glob("*.jpg"))
-    for r in range(1, repeats):
-        for image in originals:
-            os.link(image, images / f"{image.stem}_r{r}.jpg")
-            shutil.copyfile(labels / f"{image.stem}.txt", labels / f"{image.stem}_r{r}.txt")
+    copies = [(r, image) for r in range(1, repeats) for image in originals]
+    picks = np.random.default_rng(seed).choice(len(originals), size=extra, replace=False) if extra else []
+    copies += [(repeats, originals[k]) for k in sorted(picks)]
+    for r, image in copies:
+        os.link(image, images / f"{image.stem}_r{r}.jpg")
+        shutil.copyfile(labels / f"{image.stem}.txt", labels / f"{image.stem}_r{r}.txt")
 
 
 def _copy_export(source: Path, target: Path) -> None:

@@ -11,11 +11,11 @@ from rin import viewer
 from rin.master import Master
 from rin.run import Run
 
-CROWD = "crowd"  # D-34: a cluster of people who can't be told apart; scored as an ignore region
 INSIDE_CROWD = 0.5  # a box with at least this share of its area inside a crowd box is removed
 
 
-def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_tag: str = "done") -> Run:
+def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_tag: str = "done",
+             crowd_class: str | None = "crowd") -> Run:
     """File the frames of viewer dataset `view` that the person tagged `done_tag`, with the
     boxes drawn on them in `field`.
 
@@ -28,9 +28,10 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
     unless the view started from a run's boxes (D-33): then every frame starts with boxes, and
     the frames not yet tagged are left out, so a check can be filed part-way and filed again
     when it is finished.
-    Crowd boxes (class "crowd", D-34): a box of another class with at least half its area
-    inside a crowd box is removed (the count is printed). A crowd is scored as one ignore
-    region, never person by person as well.
+    Ignore boxes (class `crowd_class`, D-34; "crowd" for people who can't be told apart,
+    "unsure" for M5's forklifts): a box of another class with at least half its area inside one
+    is removed (the count is printed). An ignore region is scored as one, never object by object
+    as well. None: the view has no ignore class.
     A box drawn past the image edge is clipped to it (the count is printed).
     who:    the person who drew them (D-27).
     The run's inputs are the frame set plus every run the view showed or started from, and its
@@ -39,6 +40,8 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
     """
     if not isinstance(who, str) or not who.strip():
         raise ValueError(f"who must name the person who drew the boxes, got {who!r}")
+    if crowd_class is not None and (not isinstance(crowd_class, str) or not crowd_class.strip()):
+        raise ValueError(f"crowd_class must be a class name or None, got {crowd_class!r}")
     if "frame_sets" not in frames.tables:
         raise TypeError(f"annotate needs the frame set the boxes were drawn on; {frames.id} wrote {frames.tables}")
 
@@ -58,7 +61,7 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
     config = {
         "view": view, "field": field, "done_tag": done_tag,
         "start_from": info.get("start_from"), "start_above": info.get("start_above"), "start_where": info.get("start_where"),
-        "label_scores": info.get("label_scores"), "crowd_class": CROWD, "inside_crowd": INSIDE_CROWD,
+        "label_scores": info.get("label_scores"), "crowd_class": crowd_class, "inside_crowd": INSIDE_CROWD,
     }
     with m.writer(step="human.annotate", config=config, inputs=inputs, who=who) as w:
         allowed = set(map(tuple, m.sql(
@@ -94,9 +97,9 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
                 corners = [min(max(v, 0.0), 1.0) for v in raw]
                 clipped += corners != list(raw)
                 boxes.append((box["class"], corners))
-            crowds = [c for cls, c in boxes if cls == CROWD]
+            crowds = [c for cls, c in boxes if cls == crowd_class]
             for cls, corners in boxes:
-                if cls != CROWD and any(_share_inside(corners, c) >= INSIDE_CROWD for c in crowds):
+                if cls != crowd_class and any(_share_inside(corners, c) >= INSIDE_CROWD for c in crowds):
                     in_crowd += 1
                     continue
                 for name, value in zip(
@@ -121,7 +124,7 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
         print(
             f"human.annotate: {n} boxes on {len(done)} finished frames (of {len(drawn['frames'])} in the view), "
             f"by {who}; {clipped} boxes ran past the image edge and were clipped to it; "
-            f"{in_crowd} boxes inside a {CROWD!r} box removed"
+            f"{in_crowd} boxes inside a {crowd_class!r} box removed"
         )
         if unfinished:
             print(f"{len(unfinished)} frames not tagged {done_tag!r} yet were left out")

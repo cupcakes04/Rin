@@ -1,8 +1,8 @@
 # M5 step 2: stock and teacher on forklifts
 
-**The question:** is stock yolo26s really weak on forklifts (the gap D-17 needs), and is SAM3 good enough to teach them? The pass rule, set before looking ([M5 step 2](../../notes/milestones/M5.md)): stock's forklift AP50 at most 0.3, SAM3's at least 0.6.
+**The question:** is stock yolo26s really weak on forklifts (the gap D-17 needs), and is SAM3 good enough to teach them? The pass rule, set before looking: stock's forklift AP50 at most 0.3, SAM3's at least 0.6.
 
-**Verdict, on the person-checked truth:** SAM3 passes easily (AP50 0.891; at score 0.5 its boxes are 96% right and find 73% of forklifts). Stock scores AP50 0.362, **above the 0.3 set before looking**, so the gap rule fails as written. Stock still finds only 17% of forklifts at score 0.25, all of them large (it calls them "truck"); its AP comes from ranking those few confident boxes first. The room between stock and teacher is 0.33 mAP50-95 (0.221 to 0.546), against the 0.03 students gained on people in M4. Whether that counts as the gap is the user's call.
+**Verdict, on the person-checked truth:** SAM3 passes easily (AP50 0.891; at score 0.5 its boxes are 96% right and find 73% of forklifts). Stock scores AP50 0.362, **above the 0.3 set before looking**, so the gap rule fails as written. Stock still finds only 17% of forklifts at score 0.25, all of them large (it calls them "truck"); its AP comes from ranking those few confident boxes first. The room between stock and teacher is 0.33 mAP50-95 (0.221 to 0.546), against the 0.03 students gained on people in M4. M5 went on anyway: the room is ten times M4's, and stock's recall is under a fifth (the agent's recommendation, noted by the user 2026-11-28).
 
 ## The frames and the truth
 
@@ -10,6 +10,11 @@
 - **300 frames** drawn at random from them at 2 fps (D-30; `20261128-113621-curate.random-0390`): 124 from W015, 176 from W020.
 - **The dataset's own boxes** (`20261128-113629-truth.smartspaces-fbeb`) failed the user's look at 20 frames: they are aligned in time and place where a forklift is visible (SAM3's confident boxes match them best at frame offset 0, mean IoU 0.83–0.85), but forklifts hidden behind other objects are boxed at full size. 9% of forklift boxes are at least half behind a nearer labelled object; shelving isn't labelled, so the rest can't be measured from the labels. So the truth is a person's check of all 300 frames (D-42), starting from the dataset's forklift boxes at least 32 px tall ([test_check_view.py](test_check_view.py)).
 - **The checked truth** (`20261128-131825-human.annotate-2fc8`, nic): 294 `forklift` boxes around the visible part, 88 `unsure` (only context says forklift, or a 50/50 call), 97 frames with no box. Exported (`20261128-131834-export.coco-b9ed`) with `unsure` and boxes under 32 px as ignore regions. Of about 438 dataset boxes the check started from, about a third were deleted or demoted.
+- **The labelling rules** (written before the check; `unsure` added on the user's question, 2026-11-28):
+  - `forklift` when a person can tell it is one from its own pixels, boxed around the visible part;
+  - `unsure` when only context says forklift, or for a 50/50 call. As applied: "without knowing what to look for, could I tell it's a forklift?" If not, `unsure`;
+  - no box when nothing of it is visible;
+  - anything under about 32 px tall is ignored.
 
 Scripts: [run.py](run.py) (`cpu`, then `gpu`), [what_stock_calls_forklifts.py](what_stock_calls_forklifts.py).
 

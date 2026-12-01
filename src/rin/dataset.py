@@ -67,7 +67,7 @@ class Dataset:
         self.frames: list[tuple[str, int]] = [(media_id, idx) for media_id, idx, _ in rows]
 
         label_ids = [r.id for r in labels]
-        _check_labelled(m, labels, self.frames)
+        check_labelled(m, labels, self.frames)
         boxes = m.sql(
             f"""SELECT media_id, frame_idx, class, score, x0, y0, x1, y1, run_id, instance_idx
                 FROM (SELECT *, {DERIVED} FROM instances WHERE list_contains(?, run_id))
@@ -95,7 +95,7 @@ class Dataset:
         return f"Dataset({len(self.frames)} frames, {len(self.boxes)} boxes, {self.config})"
 
 
-def _check_labelled(m: Master, labels: list[Run], frames: list[tuple[str, int]]) -> None:
+def check_labelled(m: Master, labels: list[Run], frames: list[tuple[str, int]]) -> None:
     """Every frame was given to exactly one label run. A frame no run labelled would export as a
     frame with nobody on it; a frame two runs labelled would get both runs' boxes."""
     covering: list[tuple[str, str]] = []  # (label run, frame set it labelled)

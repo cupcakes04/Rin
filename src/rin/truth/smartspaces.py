@@ -87,11 +87,13 @@ def smartspaces(m: Master, frames: Run, *, revision: str) -> Run:
         config["labels"][scene] = hashlib.sha256(raw).hexdigest()
         labels = json.loads(raw)
         n_label_frames = len(labels)
+        if set(labels) != {str(i) for i in range(n_label_frames)}:
+            raise ValueError(f"{label_file}: frame keys aren't 0..{n_label_frames - 1}")
         for camera, (media_id, w, h, n) in sorted(cameras.items()):
             if n != n_label_frames:
                 raise ValueError(f"{scene}/{camera}: the video has {n} frames, its labels {n_label_frames}")
             for idx in wanted[media_id]:
-                for obj in labels.get(str(idx), ()):
+                for obj in labels[str(idx)]:
                     missing = [k for k in KEYS if k not in obj]
                     if missing:
                         raise ValueError(f"{label_file}: frame {idx}: an object without {missing}")

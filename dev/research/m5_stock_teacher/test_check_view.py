@@ -67,6 +67,6 @@ for r in rows.itertuples():
                           "x0": b[0] / r.width, "y0": b[1] / r.height, "x1": b[2] / r.width, "y1": b[3] / r.height})
 
 print(f"{len(marks)} marked boxes on {len({(b['media_id'], b['frame_idx']) for b in marks})} frames")
-viewer.show(m, FRAMES, name="m5_test_check", draw="checked", classes=("forklift",),
+viewer.show(m, FRAMES, name="m5_test_check", draw="checked", classes=("forklift", "unsure"),
             start_from=TRUTH, start_above=0.0, start_where=f"class = 'forklift' AND h_px >= {MIN_H}",
             labels=[SAM3], label_scores=(0.5, 1.0), marks={"maybe_hidden": marks}, tags={"maybe_hidden": marks})

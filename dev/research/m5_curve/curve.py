@@ -2,7 +2,7 @@
 
     uv run python dev/research/m5_curve/curve.py
 
-Methods (M5.md step 5; D-38 as amended 2026-11-29):
+Methods (README; D-38 as amended 2026-11-29):
   random_raw         curate.random over every 1 fps pool frame, near-duplicates included (no Rin)
   random             curate.select random over the candidates, cameras in turns (order shuffled by seed)
   kcenter            curate.select kcenter over the whole candidate pool (DINOv3 CLS)
@@ -17,7 +17,11 @@ Methods (M5.md step 5; D-38 as amended 2026-11-29):
                      it hesitates (some hidden forklifts) stay out. Budgets 25-250
   kcenter_centred    kcenter and kmeans_stratified again, on vectors with each stream's mean removed
   kmeans_centred     (curate.center): over 212 cameras, raw distance mostly separates the views
-                     (M5.md, "To fix"). Budgets 25-250
+                     (the README's centred vectors). Budgets 25-250
+  forklift_pool      forklift_turns' frames at random over the whole pool, no turns (M5 step 6, audit
+                     2026-11-30 §1.1): separates skipping empty frames from turns rebalancing the
+                     scenes, and leaves SAM3's false-positive streams their share of frames (§1.2).
+                     Budgets 25-250
 Each ranks 500 frames; budget N is the first N. random_raw's frames outside the candidates get SAM3
 first (same prompt and floor). Order: method by method (the user's order for the added ones), then
 seed, then budget. Resumable: a run with the same step, inputs and config (or tags) is reused.
@@ -42,8 +46,8 @@ SAM3_CKPT = "workspace/checkpoints/sam3/sam3.pt"
 GATE, DUP, N_MAX, CLUSTERS = "score >= 0.5", 0.7, 500, 25
 SEEDS, BUDGETS = (0, 1, 2), (25, 50, 100, 250, 500)
 METHODS = ("random_raw", "random", "kcenter", "kmeans_stratified", "top_motion", "forklift_turns", "forklift_mix",
-           "kcenter_centred", "kmeans_centred")
-SKIP = {(m_, 500) for m_ in ("forklift_turns", "forklift_mix", "kcenter_centred", "kmeans_centred")}
+           "kcenter_centred", "kmeans_centred", "forklift_pool")
+SKIP = {(m_, 500) for m_ in ("forklift_turns", "forklift_mix", "kcenter_centred", "kmeans_centred", "forklift_pool")}
 NO_FORKLIFT = "class = 'forklift' AND score >= 0.3"  # frames with such a box are not "empty"
 MIX = [0.8, 0.2]
 FORKLIFT = "class = 'forklift' AND score >= 0.5"
@@ -92,11 +96,12 @@ def selection(method: str, seed: int):
         positives = selection("forklift_turns", seed)
         return reuse(existing("curate.mix", [positives.id, empty_ranked.id], shares=MIX),
                      lambda: curate.mix(m, [positives, empty_ranked], shares=MIX))
-    if method == "forklift_turns":
+    if method in ("forklift_turns", "forklift_pool"):
         held = reuse(existing("curate.with_labels", [CANDS.id, SAM3.id], where=FORKLIFT),
                      lambda: curate.with_labels(m, CANDS, SAM3, where=FORKLIFT))
-        return reuse(existing("curate.select", [held.id], method="random", n_max=N_MAX, seed=seed, scope="stream"),
-                     lambda: curate.select(m, held, None, method="random", n_max=N_MAX, seed=seed, scope="stream"))
+        scope = "stream" if method == "forklift_turns" else "pool"
+        return reuse(existing("curate.select", [held.id], method="random", n_max=N_MAX, seed=seed, scope=scope),
+                     lambda: curate.select(m, held, None, method="random", n_max=N_MAX, seed=seed, scope=scope))
     emb, scope = (None, "stream") if method == "random" else (CENTRED if method.endswith("_centred") else EMB, "pool")
     method = {"kcenter_centred": "kcenter", "kmeans_centred": "kmeans_stratified"}.get(method, method)
     extra = {"clusters": CLUSTERS} if method == "kmeans_stratified" else {}

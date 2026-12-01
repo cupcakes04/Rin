@@ -44,6 +44,8 @@ def coco(m: Master, predictions: Run, truth: Run, *, rename: dict[str, str] | No
     doc = json.loads((m.layout.run_dir(truth.id) / "files" / "annotations.json").read_text())
     image_of = {(im["rin_media_id"], im["rin_frame_idx"]): im for im in doc["images"]}
     category = {c["name"]: c["id"] for c in doc["categories"]}
+    if not any(not a.get("iscrowd") for a in doc["annotations"]):
+        raise ValueError(f"{truth.id} holds no box outside an ignore region: there is nothing to score")
     rename = dict(rename or {})
     if any(not isinstance(k, str) or v not in category for k, v in rename.items()):
         raise ValueError(f"rename must map predicted classes to truth classes {sorted(category)}, got {rename}")

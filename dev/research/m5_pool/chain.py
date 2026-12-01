@@ -2,7 +2,7 @@
 
     uv run python dev/research/m5_pool/chain.py
 
-Pool: 10 scenes of the test scenes' own warehouses; val: one scene of each (D-43, M5.md step 3).
+Pool: 10 scenes of the test scenes' own warehouses; val: one scene of each (D-43).
 Chain per split: one ingest per scene -> sample 1 fps -> union -> DINOv3 CLS -> dedupe 0.99 (no
 motion filter: D-41). Then SAM3 "forklift" on pool and val candidates, boxes only (no masks: M5
 trains boxes). Resumable: a run with the same step, inputs and config is reused.

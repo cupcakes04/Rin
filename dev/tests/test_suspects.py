@@ -57,6 +57,18 @@ def test_a_box_on_the_same_spot_in_most_frames_is_flagged(
     assert flags[0]["reason"] == f"same spot on {n} of {n} frames"
 
 
+def test_same_spot_runs_on_footage_without_a_start_time(m: Master, workspace: Path) -> None:
+    """Smart Spaces has a camera but no wall clock: its frames are still one view (audit 2026-11-30 §2.2)."""
+    folder = workspace / "media" / "synthetic"
+    folder.mkdir()
+    make_clip(folder / "cam.mkv", CFR_STARTS_MS, rate=10)
+    clock_free = core.sample(m, core.ingest(m, folder, split="test", describe=lambda _p: {
+        "site": "ss/W001", "camera": "a", "started_at": None}), fps=10)
+    n = len(clock_free)
+    flags = human.suspects(m, clock_free, _run(m, clock_free, [(k, 0.1, 0.6, 0.15, 0.7) for k in range(n)]))
+    assert len(flags) == n and all(f["reason"].startswith("same spot") for f in flags)
+
+
 def test_near_duplicate_boxes_on_one_frame_are_flagged(m: Master, frames: Run) -> None:
     pair = [(0, 0.5, 0.5, 0.6, 0.8), (0, 0.5, 0.5, 0.61, 0.8)]
     apart = [(1, 0.1, 0.1, 0.2, 0.4), (1, 0.6, 0.1, 0.7, 0.4)]

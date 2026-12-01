@@ -8,7 +8,7 @@ PLAN: D-40's recipe, small sets repeated to 500 images per epoch (epoch_images);
 repeat is needed. The settings tried first and rejected are in the README.
 Resumable: a run with the same step, inputs and config is reused.
 
-    uv run python dev/research/m5_curve/converge.py
+    uv run python dev/research/m5_recipe/converge.py
 """
 import csv
 import json

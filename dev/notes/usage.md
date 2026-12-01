@@ -2,7 +2,7 @@
 
 > **Agreed with the user in M0 (2026-11-24).** This is the notebook the holy grail loop *should* read like once the milestones up to the loop are built; the code gets written to match it, not the other way round. Each milestone turns its part into a real notebook and updates this file where reality differed; changes to the API need the user's OK (D-15, [direction §6](direction.md#6-roles)). The tables it implies are in [data_model.md](data_model.md); its design calls are D-22 … D-30 in [decisions.md](decisions.md).
 
-**How to read it.** Each cell is followed by three lines: what it does, why it is there, and what breaks without it. Numbers marked `# placeholder` are not measured yet; the milestone in the comment measures them. Parts A and B are close to what M1–M3 will build. Parts C3 and D are sketches that M4 to the loop milestone will reshape.
+**How to read it.** Each cell is followed by three lines: what it does, why it is there, and what breaks without it. Numbers marked `# placeholder` are not measured yet; the milestone in the comment measures them. Parts A to C are what M1–M5 built. Part D is a sketch the loop milestone will reshape.
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,7 @@ flowchart LR
       B1[sample test day] --> B2[SAM3] --> B3[person checks] --> B4[test export]
     end
     subgraph C["C · Experiment"]
-      C1[select ×3 methods ×3 seeds] --> C2[SAM3 once on every candidate] --> C3[train + evaluate per budget] --> C4[results]
+      C1[SAM3 once on every candidate] --> C2[select ×3 seeds] --> C3[train + evaluate per budget] --> C4[results]
     end
     subgraph D["D · Round 2 (sketch)"]
       D1[student predicts] --> D2[mine] --> D3[label + retrain]
@@ -218,83 +218,86 @@ test_exp = export.coco(m, checked, classes=["person"], crowd={"crowd": "person"}
 
 ## Part C · The experiment
 
-### C1 · Select: three methods, three seeds, ranked
+As M5 ran it on forklifts ([m5_curve](../research/m5_curve/README.md), script [curve.py](../research/m5_curve/curve.py)). Its verdict reordered the part: the selection that passed D-17 reads the teacher's labels, so SAM3 comes first.
+
+### C1 · Label every candidate once
 
 ```python
-methods = ["random", "kcenter", "kmeans_stratified"]
-seeds   = [0, 1, 2]
-budgets = [100, 250, 500, 1000]                            # placeholder: M5 lowers them (M4: flat above 250)
-
-sel = {}
-for meth in methods:
-    for s in seeds:
-        extra = {"clusters": 50} if meth == "kmeans_stratified" else {}   # 50 per camera (M4)
-        vectors = None if meth == "random" else emb
-        sel[(meth, s)] = curate.select(m, cands, vectors, method=meth, n_max=max(budgets), seed=s, **extra)
+pool_labels = sam3.concept(m, cands, prompts={"forklift": "forklift"},
+                           checkpoint="workspace/checkpoints/sam3/sam3.pt", score_floor=0.1, masks=False)
 ```
 
-- **What:** each call writes a **ranked** list of up to 1000 frames. Budget 250 means the first 250 of that list (D-28). Every method ranks each camera on its own (`kcenter` and `kmeans_stratified` by Euclidean distance) and takes the cameras in turns, so every budget is half from each camera (D-38).
-- **Why:** ranked lists make the budgets nested: the 250-frame set contains the 100-frame set. That makes the mAP curve smoother and means SAM3 labels far fewer frames in total.
-- **Without it:** each budget would be a separate selection, and the curve would jump between unrelated sets of frames.
-- **Worth adding:** `random` over `frames` (before filters) as a fourth line. It tells us how much the cheap filters alone buy, separately from the embedding methods.
-
-### C2 · Label every candidate once
-
-```python
-pool_labels = sam3.concept(m, cands, prompts={"person": "person"},
-                           checkpoint="workspace/checkpoints/sam3/sam3.pt", score_floor=0.1, masks=True)
-```
-
-- **What:** one SAM3 job over every candidate frame, picked or not (D-37); val's candidates get the same (D-31).
-- **Why:** each dataset later takes its own subset by query, so a frame picked by three methods is labelled once, a new selection method needs no new SAM3 run, and round 2 (Part D) finds SAM3's labels already there on the frames nobody picked.
-- **Without it:** SAM3, the most expensive step, would run again each time the selections change.
+- **What:** one SAM3 job over every candidate frame, picked or not (D-37); val's candidates get the same (D-31). M5: 51,119 candidates in 2 h 50 min.
+- **Why:** each dataset later takes its own subset by query, so a frame picked by three methods is labelled once, a new selection method needs no new SAM3 run, and the selection that won in M5 reads these labels (C2).
+- **Without it:** SAM3, the most expensive step, would run again each time the selections change, and there would be nothing to select from after the teacher.
 - **Not checked by a person:** training labels stay pseudo-labels; that is the point of a teacher. Spot checks are possible with the same `viewer.show`.
+
+### C2 · Select: ranked, three seeds
+
+```python
+seeds, budgets = [0, 1, 2], [25, 50, 100, 250]              # M5: flat above 250
+
+# after the teacher (D-44): only the frames where SAM3 saw the concept
+held = curate.with_labels(m, cands, pool_labels, where="class = 'forklift' AND score >= 0.5")
+sel  = {s: curate.select(m, held, None, method="random", n_max=max(budgets), seed=s, scope="stream")
+        for s in seeds}
+
+# before the teacher, for comparison: random in turns, or vectors over the whole pool
+base = {s: curate.select(m, cands, None, method="random", n_max=max(budgets), seed=s, scope="stream")
+        for s in seeds}
+```
+
+- **What:** each call writes a **ranked** list; budget N is its first N (D-28). `scope="stream"` takes the cameras in turns, in an order shuffled by the seed; `scope="pool"` ranks every frame as one, which `kcenter` and `kmeans_stratified` need when there are more cameras than the budget (D-38).
+- **Why:** ranked lists make the budgets nested (the 50-frame set holds the 25-frame set), so the curve is smoother and SAM3's work is shared. Reading SAM3's labels skips the empty frames: in M5, three in four candidates held no forklift, and every method that ignored the labels spent most of its budget on them.
+- **Without it:** each budget would be a separate selection, and the curve would jump between unrelated sets of frames.
+- **Turns:** in M5, the same forklift frames without turns (`scope="pool"`) scored 0.03–0.09 lower at every budget, all of it in the warehouse the pool holds least of. Turns give each camera its share, whatever its count of frames.
+- **Watch:** turns give every stream with a positive frame an equal share, including cameras where SAM3's only boxes are false positives (M5: 1% of the frames took a fifth of the picks). M6 gates streams before turns ([M6](milestones/M6.md)).
 
 ### C3 · Train and evaluate every point on the curve
 
 ```python
-for (meth, s), picks in sel.items():
+val_ds = m.dataset(labels=[pool_labels_val], frames=val_picks, gate="score >= 0.5", duplicate_iou=0.7)
+for s, picks in sel.items():
     for n in budgets:
-        tags = {"method": meth, "seed": s, "n": n}
+        tags = {"method": "concept_turns", "seed": s, "n": n}
         ds   = m.dataset(labels=[pool_labels], frames=picks, top=n,
                          gate="score >= 0.5", duplicate_iou=0.7)   # D-39: no size gate; near-duplicates keep the higher score
-        exp     = export.yolo(m, ds, classes=["person"], val=val_ds, tags=tags)   # val_ds: D-31's clips, same gate
+        exp     = export.yolo(m, ds, classes=["forklift"], val=val_ds, tags=tags)
         student = yolo.train(m, exp, model="workspace/checkpoints/yolo/yolo26s.pt",
                              epochs=50, imgsz=1280, batch=8, seed=s, epoch_images=500, tags=tags)  # D-40
-        preds   = yolo.predict(m, student, checked, imgsz=1280, tags=tags)          # on the test frames
-        evaluate.coco(m, preds, test_exp, tags=tags)         # COCO scoring, crowd regions ignored (D-34)
+        preds   = yolo.predict(m, student, test_frames, imgsz=1280, classes=["forklift"], tags=tags)
+        evaluate.coco(m, preds, test_exp, tags=tags)         # COCO scoring, ignore regions skipped (D-34)
 ```
 
-- **What:** 3 methods × 3 seeds × 4 budgets = 36 exports, trainings and evaluations, each a run with tags.
-- **Why:** one fixed student (D-17) and one fixed test set, so the only thing that changes is which frames went in.
+- **What:** one student per method, seed and budget, each export, training and score a run with tags. `epoch_images=500` repeats a small set so every budget trains the same steps.
+- **Why:** one fixed student recipe (D-40) and one fixed test set, so the only thing that changes is which frames went in.
 - **Without it:** no proof, only a feeling that curation helped.
-- **Cost:** 36 trainings; time per training is measured in [m4_first_curve](../research/m4_first_curve/README.md).
+- **Cost:** about 12.5 min per student on the RTX 4070 Ti SUPER (M5: 135 students).
 
 ### C4 · The result is a query
 
 ```python
 res = m.sql("""
     SELECT r.tags->>'method' AS method, (r.tags->>'n')::INT AS n,
-           avg(x.value) AS map, stddev(x.value) AS spread
+           avg(x.value) AS ap50, min(x.value) AS lo, max(x.value) AS hi
     FROM metrics x JOIN runs r USING (run_id)
-    WHERE r.step = 'evaluate.coco' AND x.name = 'mAP50-95'
+    WHERE r.step = 'evaluate.coco' AND x.name = 'mAP50'
     GROUP BY method, n ORDER BY method, n
 """)
-res.plot_curve(x="n", y="map", group="method", band="spread")
 ```
 
-- **What:** test mAP against label budget, one line per method, with the seed spread as a band.
-- **Why:** every number has its provenance in `runs`, so the plot is a query, not a spreadsheet kept by hand.
-- **The verdict (D-17):** curated selection wins if it reaches random's mAP with half the labels or fewer. If whole-frame DINOv3 doesn't, the next try is foreground features (A4), not giving up.
+- **What:** test AP50 against label budget, one line per method, the seed range beside it. M5's [report.py](../research/m5_curve/report.py) adds AP per test scene and a bootstrap over test cameras for each comparison the verdict rests on.
+- **Why:** every number has its provenance in `runs`, so the plot is a query, not a spreadsheet kept by hand. Seeds alone understate the noise: a few cameras hold most of the test's objects, so a comparison needs its interval over cameras.
+- **The verdict (D-17):** curated selection wins if it reaches random's AP with half the labels or fewer, with the comparison's camera interval above zero.
 
 ---
 
 ## Part D · Round 2 (sketch: the loop milestone reshapes this)
 
 ```python
-best       = m.best_run(step="yolo.train", where="tags->>'method' = 'kcenter' AND tags->>'n' = '500'")
-picked     = m.dataset(labels=[pool_labels], frames=sel[("kcenter", 0)], top=500, ...).frames
-unpicked   = curate.minus(m, cands, picked)
+best       = m.best_run(step="yolo.train", where="tags->>'method' = 'concept_turns' AND tags->>'n' = '250'")
+picked     = m.dataset(labels=[pool_labels], frames=sel[0], top=250, ...).frames
+unpicked   = curate.difference(m, cands, [picked])
 preds      = yolo.predict(m, best, unpicked, conf_floor=0.05)
 hard       = curate.mine(m, preds, method="uncertain", band=(0.3, 0.6), n_max=250)        # placeholders: the loop milestone
 # also possible: frames where preds and pool_labels disagree (SAM3 already labelled them, D-37)

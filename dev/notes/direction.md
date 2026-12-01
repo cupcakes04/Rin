@@ -77,7 +77,7 @@ The names come from v1; the meaning is new. In v1 the Master was a mutable catal
 
 ```mermaid
 flowchart LR
-    G["1 · Holy grail<br/>spatial: person detection"] --> A["2 · Actions<br/>VLM windows → DINOv3 head"]
+    G["1 · Holy grail<br/>spatial: a concept stock lacks<br/>(M5: forklift)"] --> A["2 · Actions<br/>VLM windows → DINOv3 head"]
     G --> T["3 · Tracking<br/>BoxMOT tuned for edge"]
     A --> AN["4 · Analysis + search"]
     T --> AN

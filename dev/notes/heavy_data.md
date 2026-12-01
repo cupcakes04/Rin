@@ -36,7 +36,7 @@ To re-download: `bash dev/scripts/pull_meva.sh` (needs only curl; skips files al
 To re-download the labels: `bash dev/scripts/pull_smartspaces.sh` (needs only curl; skips files already on disk).
 
 - **What:** NVIDIA's [Physical AI Smart Spaces](https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces), synthetic warehouses rendered with Omniverse, pinned to revision `d38193be60906679124732a4be9a6516821e2bed`, in `workspace/media/smartspaces/<revision>/MTMC_Tracking_<year>/<split>/<scene>/`.
-- **On disk now:** `ground_truth.json`, `calibration.json` and `map.png` for the 37 scenes with labels, 7.5 GB; videos of the test scenes 2025 Warehouse_015 and 2026 Warehouse_020 (D-43), 5.5 GB, and of M5's 10 pool and 2 val scenes, 38 GB (list in [M5.md](milestones/M5.md) step 3). Other scenes' videos are pulled when a step needs them (`pull_smartspaces.sh <scene>`, about 3–5 GB each); depth maps never (terabytes).
+- **On disk now:** `ground_truth.json`, `calibration.json` and `map.png` for the 37 scenes with labels, 7.5 GB; videos of the test scenes 2025 Warehouse_015 and 2026 Warehouse_020 (D-43), 5.5 GB, and of M5's 10 pool and 2 val scenes, 38 GB (list in [m5_pool](../research/m5_pool/README.md#runs)). Other scenes' videos are pulled when a step needs them (`pull_smartspaces.sh <scene>`, about 3–5 GB each); depth maps never (terabytes).
 - **Format:** MP4 (H.264), 1080p, 30 fps, 5 minutes per camera. Labels per frame: objects with class, id, 3D box, and a 2D box per camera that sees it (`[x0, y0, x1, y1]` in pixels); the files write the keys with spaces.
 - **Licence:** CC BY 4.0. Cite the papers listed on the dataset card.
 

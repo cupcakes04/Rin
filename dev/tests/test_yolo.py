@@ -104,11 +104,20 @@ def test_train_repeats_a_small_set_to_fill_an_epoch(
     monkeypatch.setattr(YOLO_MODULE, "run_job", run)
     n_val = len(list((m.layout.run_dir(exported.id) / "files" / "images" / "val").iterdir()))
     trained = yolo.train(m, exported, model=checkpoint, epochs=2, imgsz=640, batch=8, seed=0, epoch_images=20)
-    # 8 frames, at least 20 per epoch: each frame 3 times (24), labels with it; val untouched
-    assert len(seen["images"]) == 24 and seen["val"] == n_val
-    stem = seen["images"][0].removesuffix(".jpg")
+    # 8 frames, exactly 20 per epoch: each frame twice (16), then 4 drawn by the seed a third
+    # time (audit 2026-11-30 §2.4), labels with them; val untouched
+    assert len(seen["images"]) == 20 and seen["val"] == n_val
+    third = [p for p in seen["images"] if p.endswith("_r2.jpg")]
+    assert len(third) == 4
+    stem = third[0].removesuffix("_r2.jpg")
     assert seen["labels"][f"{stem}.txt"] == seen["labels"][f"{stem}_r1.txt"] == seen["labels"][f"{stem}_r2.txt"]
-    assert trained.config["epoch_images"] == 20 and trained.config["repeats"] == 3
+    assert trained.config["epoch_images"] == 20 and (trained.config["repeats"], trained.config["extra"]) == (2, 4)
+    again = sorted(seen["images"])
+    yolo.train(m, exported, model=checkpoint, epochs=2, imgsz=640, batch=8, seed=0, epoch_images=20)
+    assert sorted(seen["images"]) == again  # the remainder is drawn by the seed
+
+    even = yolo.train(m, exported, model=checkpoint, epochs=2, imgsz=640, batch=8, seed=0, epoch_images=24)
+    assert (even.config["repeats"], even.config["extra"]) == (3, 0) and len(seen["images"]) == 24
 
     plain = yolo.train(m, exported, model=checkpoint, epochs=2, imgsz=640, batch=8, seed=0, epoch_images=5)
     assert plain.config["repeats"] == 1 and len(seen["images"]) == 8  # already at least 5: no repeats

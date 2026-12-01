@@ -61,6 +61,7 @@ def test_truth_refuses_another_revision(m: Master, workspace: Path) -> None:
     ({**LABELS, "1": [_obj("Drone", 1, {"Camera_0000": [0, 0, 5, 5]})]}, "unknown object type 'Drone'"),
     ({**LABELS, "1": [_obj("Forklift", 1, {"Camera_0000": [0, 0, 64, 5]})]}, "doesn't fit a 64x64 frame"),
     ({**LABELS, "1": [{"object_type": "Forklift", "object id": 1, "2d bounding box visible": {}}]}, "without"),
+    ({str(int(k) + 1): v for k, v in LABELS.items()}, "frame keys aren't 0..3"),  # 1-indexed: frame 0 would go missing
 ])
 def test_truth_refuses_labels_that_dont_fit(m: Master, workspace: Path, labels: dict, error: str) -> None:
     frames = _frames(m, _scene(workspace, labels))

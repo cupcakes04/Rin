@@ -135,3 +135,13 @@ def test_evaluate_coco_renames_a_models_classes_onto_the_truths(m: Master, scene
     run = evaluate.coco(m, preds, truth, rename={"man": "person"})
     assert dict(run.table("metrics").df()[["name", "value"]].values)["mAP50-95"] == pytest.approx(1.0)
     assert run.config["rename"] == {"man": "person"}
+
+
+def test_evaluate_coco_refuses_truth_with_only_ignore_regions(m: Master, scene: dict) -> None:
+    """Audit 2026-11-30 §2.6: COCO returns no AP when nothing is outside an ignore region; say so."""
+    crowds = _boxes(m, "human.annotate", [scene["frames"].id], [(scene["mid"], 1, "crowd", None, *CROWD)],
+                    frame_set=scene["frames"])
+    truth = export.coco(m, crowds, classes=["person"], crowd={"crowd": "person"})
+    preds = _boxes(m, "yolo.predict", [scene["frames"].id], [(scene["mid"], 0, "person", 0.9, *PERSON)])
+    with pytest.raises(ValueError, match="nothing to score"):
+        evaluate.coco(m, preds, truth)

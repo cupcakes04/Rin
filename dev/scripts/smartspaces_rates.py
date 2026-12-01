@@ -40,7 +40,7 @@ def scene_rates(path: Path, min_h: int) -> tuple[int, int, dict, dict, dict]:
                 cams.add(cam)
                 if y1 < y0 or x1 < x0:
                     raise ValueError(f"{path}: frame {frame}: box {x0, y0, x1, y1} on {cam} is inverted")
-                if y1 - y0 >= min_h:
+                if y1 - y0 + 1 >= min_h:  # inclusive pixel corners, as truth.smartspaces reads them
                     hits[t].add((cam, f))
                     cam_hits[t].add(cam)
     return len(gt), len(cams), hits, objs, cam_hits

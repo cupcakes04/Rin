@@ -1,8 +1,8 @@
 # M5 step 3: the pool and val on Smart Spaces
 
-**The question:** do D-41's chain (sample, DINOv3, dedupe 0.99) and SAM3 give a usable pool and val on the test scenes' own warehouses (D-43)? The plan and pass rule are in [M5 step 3](../../notes/milestones/M5.md).
+**The question:** do D-41's chain (sample, DINOv3, dedupe 0.99) and SAM3 give a usable pool and val on the test scenes' own warehouses (D-43)? **Pass:** candidates per scene and camera, their forklift share, SAM3's cost, and the user's look at SAM3's boxes above 0.5 on about 30 random candidates. **Fail:** dedupe keeps almost nothing (a static synthetic scene), or SAM3's boxes on pool frames look unlike the test's.
 
-**Verdict: passes** (the user's look at 30 random and 30 hard candidates, 2026-11-29; what was seen: [M5 step 3](../../notes/milestones/M5.md)). The chain ran cleanly. 51,119 pool and 4,625 val candidates; SAM3 labelled every one (D-37). Dedupe keeps 93–99% of frames in busy scenes and 28–40% in quiet ones. SAM3's forklift frames track the dataset's.
+**Verdict: passes** (the user's look at 30 random and 30 hard candidates, 2026-11-29). SAM3's misses are mostly hidden forklifts at low scores. Its boxes at 0.3–0.6 are vague cases, such as part-hidden forklifts or a yellow pallet robot at 0.33, and fall below the 0.5 gate. The chain ran cleanly. 51,119 pool and 4,625 val candidates; SAM3 labelled every one (D-37). Dedupe keeps 93–99% of frames in busy scenes and 28–40% in quiet ones. SAM3's forklift frames track the dataset's.
 
 ## Runs
 
@@ -17,6 +17,8 @@ Script: [chain.py](chain.py) (resumable); per-scene numbers: [measure.py](measur
 | Candidates (dedupe 0.99) | `20261128-160352-curate.dedupe-c39b`: **51,119** (80%) | `20261128-161751-curate.dedupe-dafe`: **4,625** (53%) |
 
 **SAM3 "forklift"** on all 55,744 candidates, boxes only: `20261128-161751-sam3.concept-119f`, 139,957 detections above 0.1.
+
+**Why 1 fps, not D-41's 2:** at 2 fps the frame cache would be about 110 GB (parked debt, frame cache). At 1 fps, a 5-minute clip still gives 300 frames per camera before dedupe. A stream is one camera of one scene (the site names the scene).
 
 **Cost:** ingest 25 min for the pool's 212 videos (each decoded to count it); frame cache about 11 s per camera at 1 fps (the whole cache is 50 GB after both splits); DINOv3 31 frames/s (72 min for the pool, caching included); SAM3 0.18 s per frame, 2 h 50 min, peak 5.6 GiB.
 

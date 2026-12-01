@@ -17,7 +17,7 @@ flowchart LR
 | Question | Status | Where |
 |---|---|---|
 | Can a student learn a concept COCO lacks from SAM3 alone? | **Yes** on forklifts (synthetic): stock 0.36 AP50, SAM3 0.89; students 0.81 from random frames, 0.905 from 250 frames SAM3 saw a forklift on | [m5_curve](../../research/m5_curve/README.md) |
-| After the teacher: which frames? | Frames SAM3 saw a forklift on: random's best score with a tenth of the frames (per frame; per box close to random). Whole-frame DINOv3 selection failed, raw and centred; adding 20% empty frames gave nothing | [M5 step 5](../milestones/M5.md) |
+| After the teacher: which frames? | Frames SAM3 saw a forklift on, cameras in turns: beat random's 500-frame score with a fifth of the frames (per frame; per box close to random). Whole-frame DINOv3 selection failed, raw and centred | [m5_curve](../../research/m5_curve/README.md#verdict) |
 | Before the teacher: how to cut SAM3's cost? | Dedupe keeps 80% (it removes copies, not a budget); an EmbeddingGemma 2 text shortlist is M6's to measure | [embedding_uses](embedding_uses.md), [M6](../milestones/M6.md) |
 
 ## 1. The problem
@@ -75,7 +75,7 @@ flowchart LR
 - **Random in time:** the baseline.
 - **Farthest-point:** repeatedly pick the frame farthest from everything already picked. It maximises coverage but loves outliers: a glitch or a blurred frame is "far" from everything, which is why the step 1 filters come first. v1's notes start it from a "high-energy" frame (not defined there; most motion is one reading) rather than a random one. A fixed start makes all seeds pick the same list, so the seed would then only vary the student's training.
 - **Cluster-stratified:** k-means, then an equal number of frames from each cluster, sampled *within* the clusters, because picking only centroids favours the most generic frames.
-- **From the teacher's labels:** only frames where SAM3 saw the concept, in turns over cameras, optionally with a share of empty frames. M5's first clear win (`forklift_turns`, [M5 step 5](../milestones/M5.md)).
+- **From the teacher's labels:** only frames where SAM3 saw the concept, in turns over cameras, optionally with a share of empty frames. M5's first clear win (`forklift_turns`, [m5_curve](../../research/m5_curve/README.md)).
 - **Uncertainty:** frames the current student scores at middling confidence, or where it disagrees with SAM3.
 
 The user's instinct for a "good standard deviation" is what coverage measures; the experiment turns it into a number.
@@ -104,11 +104,11 @@ This is the most likely place the idea fails at first, and the most interesting 
 
 **Success (D-17):** curated selection reaches random's mAP with half the labels or fewer.
 
-**The first task, person in the gym (M1–M4), closed as a finding:** stock yolo26s scores 0.629 on the checked test set and students trained on SAM3's labels reach at most 0.661, mostly on small people ([m4_first_curve](../../research/m4_first_curve/README.md)). With so little room, no selection method can show a difference. Distillation pays where the stock student is weak, so the proof moves to a rare concept COCO lacks (D-17, [where_distillation_pays](where_distillation_pays.md)); the gym's setup below is what M1–M4 used, and M5 picks footage, test set and val for its concept.
+**The first task, person in the gym (M1–M4), closed as a finding:** stock yolo26s scores 0.629 on the checked test set and students trained on SAM3's labels reach at most 0.661, mostly on small people ([m4_first_curve](../../research/m4_first_curve/README.md)). With so little room, no selection method can show a difference. Distillation pays where the stock student is weak, so the proof moved to a concept COCO lacks (D-17, [where_distillation_pays](where_distillation_pays.md)): forklifts in Smart Spaces' synthetic warehouses in M5 (footage, pool, val and test: [m5_pool](../../research/m5_pool/README.md), results: [m5_curve](../../research/m5_curve/README.md)). The gym's setup below is what M1–M4 used.
 
 | Fixed part | Value |
 |---|---|
-| Class | a rare concept COCO lacks, chosen in M5 (M1–M4: person) |
+| Class | M5: forklift; M1–M4: person |
 | Student | yolo26s from the stock checkpoint, `imgsz` 1280, batch 8, 50 epochs, small sets repeated to 500 images per epoch, for every method, seed and budget (D-40; fallback RF-DETR) |
 | Pool (M1–M4) | MEVA school site, cameras G299 and G330, 2018-03-07: a busy hour and a quiet half-hour (D-41, [../heavy_data.md](../heavy_data.md)) |
 | Test set (M1–M4) | Same cameras, **other days**: 300 random frames from five days (D-32), SAM3's labels checked by a person, crowds as ignore regions (D-34); run `20261127-094340-human.annotate-64f9`. Selection never touches it (D-13) |

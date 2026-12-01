@@ -1,6 +1,6 @@
 # Where distillation pays: the student's gap, not the scene
 
-**Status:** adopted (D-17, the user's yes 2026-11-27; widened to modifiers, gap over rarity, 2026-11-28). M5 runs it on forklifts: [M5.md](../milestones/M5.md). Rarity first, crowds after as their own step ([crowd_labelling](crowd_labelling.md)): one loop, two parts of it.
+**Status:** adopted (D-17, the user's yes 2026-11-27; widened to modifiers, gap over rarity, 2026-11-28). M5 proved it on forklifts ([m5_curve](../../research/m5_curve/README.md#verdict)); M6 carries it to new concepts ([M6.md](../milestones/M6.md)). Rarity first, crowds after as their own step ([crowd_labelling](crowd_labelling.md)): one loop, two parts of it.
 
 **The doubt.** Stock yolo26s already detects people in the gym well: 0.629 mAP50-95 and the best mAP50 of any model on the checked test set, while students trained on SAM3's labels gain at most 0.03 ([m4_first_curve](../../research/m4_first_curve/README.md)). Person is COCO's home turf. Tuning on a teacher should pay where the stock student is weak: a specific domain (one particular camera, an odd viewpoint), or a concept COCO doesn't have, which SAM3 can label from a text prompt. So maybe Rin's point isn't to make existing tasks better, but to bring odd, domain-specific tasks up to par.
 

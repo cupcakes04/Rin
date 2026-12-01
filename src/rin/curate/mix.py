@@ -15,7 +15,8 @@ def mix(m: Master, ranked: list[Run], *, shares: list[float]) -> Run:
 
     Each next frame comes from the set furthest behind its share (ties: the earlier set), taken
     in that set's own rank order. The result stops when a set runs out, so no tail is lopsided.
-    The sets must be ranked and share no frame; shares are positive and sum to 1.
+    The sets must be ranked, hold pool frames only (it feeds training), hold at least one frame
+    each and share no frame; shares are positive and sum to 1.
     """
     if not isinstance(ranked, list) or len(ranked) < 2:
         raise ValueError(f"ranked must be a list of at least two frame sets, got {ranked!r}")
@@ -30,8 +31,14 @@ def mix(m: Master, ranked: list[Run], *, shares: list[float]) -> Run:
             raise TypeError(f"mix takes ranked frame sets; got {run!r}")
         rows = m.sql("SELECT media_id, frame_idx, rank FROM frame_sets WHERE run_id = ? ORDER BY rank",
                      [run.id]).fetchall()
+        if not rows:
+            raise ValueError(f"{run.id} holds no frame; its share would silently be zero")
         if any(r[2] is None for r in rows):
             raise ValueError(f"{run.id} has frames without a rank; mix needs ranked frame sets")
+        not_pool = m.sql("""SELECT DISTINCT d.split FROM frame_sets s JOIN media d USING (media_id)
+                            WHERE s.run_id = ? AND d.split <> 'pool' ORDER BY 1""", [run.id]).fetchall()
+        if not_pool:
+            raise ValueError(f"{run.id} holds {[r[0] for r in not_pool]} frames; mix takes only pool frames")
         lists.append([(r[0], r[1]) for r in rows])
     seen: set = set()
     for run, frames in zip(ranked, lists):

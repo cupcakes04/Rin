@@ -19,7 +19,7 @@ flowchart LR
 
 | Use | What it needs from "alike" | In Rin |
 |---|---|---|
-| **Dedupe** | the same moment, give or take a little | in use: SAM3 labels 20% fewer frames. Whether it also helps the student is unproven: random in turns (after dedupe) reached raw random's 500-frame score at 250 frames, inside the seed spread ([m5_curve](../../research/m5_curve/README.md#step-5-the-curves)) |
+| **Dedupe** | the same moment, give or take a little | in use: SAM3 labels 20% fewer frames. It doesn't measurably help the student: random in turns (after dedupe) at 250 frames against raw random at 500 is −0.002 AP50 [−0.035, +0.031] over test cameras ([m5_curve](../../research/m5_curve/README.md#what-it-shows)) |
 | **Explore** | anything; a person decides what the clusters mean | FiftyOne's embeddings panel: squashes the vectors to a 2-D map (UMAP), colours the dots by a field, and a lasso selects the frames behind a cluster. Its job is a person's eyes: spot clusters (cameras, scenes, lighting), outliers, label mistakes, gaps. Not built in Rin's viewer yet |
 | **Search** | one object or scene, from an example or a text | [search.md](search.md) |
 | **Coverage** | the test frames' look | which test frames have no training frame near them: a hint of where a student will fail. Not built |
@@ -32,7 +32,7 @@ flowchart LR
 2. **Embed the object, not the frame:** DINOv3 pooled inside each SAM3 forklift box (`box_pooled`, in the schema, not built). Variety of forklifts (pose, size, occlusion, lighting) instead of variety of frames. Uses the teacher's labels, so it fits when the budget is the person's check, not SAM3's time (see below). M5 showed why it's the next one: frames SAM3 saw a forklift on beat random per frame but tied it per box, so what's left to win is which objects, not which frames. In [M6](../milestones/M6.md) step 4.
 3. **The student's own uncertainty** (round 2 of the loop): needs no embedding at all.
 
-**Whose budget:** Holy grail §4 once ruled out SAM3 for selection as circular, since SAM3 was the cost being budgeted. In M5 SAM3 labelled all 51,119 candidates in about 3 h, so its time is not the scarce part; a person's check is. A selection that reads SAM3's labels is then fair, and it gave M5's first clear win (`forklift_turns`, [M5 step 5](../milestones/M5.md)); D-44 makes it the rule.
+**Whose budget:** Holy grail §4 once ruled out SAM3 for selection as circular, since SAM3 was the cost being budgeted. In M5 SAM3 labelled all 51,119 candidates in about 3 h, so its time is not the scarce part; a person's check is. A selection that reads SAM3's labels is then fair, and it gave M5's first clear win (`forklift_turns`, [m5_curve](../../research/m5_curve/README.md)); D-44 makes it the rule.
 
 **Find the concept without SAM3 on every frame (the user, 2026-11-30):** embed every frame once with EmbeddingGemma 2, query by text ("a forklift"), and run SAM3 only on the frames that rank high. Each new concept (vests, the pallet jack) then costs a text query plus SAM3 on a shortlist, not SAM3 over the whole pool (about 3 h per concept here). The risk is the same as above: a whole-frame vector of a busy warehouse may barely notice a small object, and every warehouse frame sits near the word "forklift". It's cheap to measure, because SAM3 already labelled all 51,119 candidates: what share of SAM3's forklift frames lands in Gemma's top K. It is [M6](../milestones/M6.md)'s step 3, on the pallet jack.
 

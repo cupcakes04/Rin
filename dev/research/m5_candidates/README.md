@@ -1,6 +1,6 @@
 # M5 step 1: MEVA as a source of concepts
 
-**The question:** does MEVA hold a rare concept for M5, found from footage facts only? A state counts as rare if it is going on in 1–15% of a camera's time, on at least 3 days. **Verdict:** only activity-linked states can be seen this way, so M5 looks for a dataset chosen for its task ([M5 step 1](../../notes/milestones/M5.md#step-1-dataset-and-concept-current)); MEVA stays the fallback, and these rates serve the actions work later ([vlm_window_actions](../../notes/ideas/vlm_window_actions.md)).
+**The question:** does MEVA hold a rare concept for M5, found from footage facts only? A state counts as rare if it is going on in 1–15% of a camera's time, on at least 3 days. **Verdict:** only activity-linked states can be seen this way, so M5 looks for a dataset chosen for its task ([m5_datasets](../m5_datasets/README.md)); MEVA stays the fallback, and these rates serve the actions work later ([vlm_window_actions](../../notes/ideas/vlm_window_actions.md)).
 
 ## 1a · From MEVA's own annotations
 

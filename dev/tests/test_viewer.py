@@ -296,3 +296,14 @@ def test_a_crowd_box_removes_the_boxes_inside_it(m: Master, frames: Run, monkeyp
     assert sorted(df["class"].unique()) == ["crowd", "person"]
     assert len(df) == 12  # 6 frames: the crowd box and the box mostly outside it
     assert df[df["class"] == "person"]["x0"].tolist() == pytest.approx([0.45] * 6)
+
+
+def test_the_ignore_class_is_named_by_the_caller(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    """M5's forklifts used "unsure" as the ignore class (audit 2026-11-30 §2.5)."""
+    unsure = {"class": "unsure", "xywh": [0.0, 0.0, 0.5, 0.5]}
+    inside = {"class": "forklift", "xywh": [0.1, 0.1, 0.1, 0.1]}
+    monkeypatch.setattr(VIEWER_MODULE, "run_job", _fake_dump(frames, [[unsure, inside]]))
+    run = human.annotate(m, frames, view="pilot", field="drawn", who="nic", crowd_class="unsure")
+    assert run.config["crowd_class"] == "unsure" and run.instances().df()["class"].tolist() == ["unsure"] * 6
+    kept = human.annotate(m, frames, view="pilot", field="drawn", who="nic", crowd_class=None)
+    assert kept.config["crowd_class"] is None and len(kept.instances().df()) == 12

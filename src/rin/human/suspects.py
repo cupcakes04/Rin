@@ -41,7 +41,8 @@ def suspects(
     starts from (D-33).
 
     same spot:  on a fixed camera, a box that overlaps (IoU >= same_spot_iou) a box on at least
-                `same_spot_share` of that camera's frames of the same day, and on at least
+                `same_spot_share` of that camera's frames of the same day (all its frames when the
+                footage has no start time), and on at least
                 `same_spot_min_frames` frames. Bags, coats and chairs stay put; people mostly
                 don't (a seated crowd does, so expect people among these).
     duplicate:  two boxes on one frame with IoU >= duplicate_iou.
@@ -80,11 +81,12 @@ def suspects(
     def flag(row: tuple, reason: str) -> None:
         flags.append(dict(zip(("media_id", "frame_idx", "x0", "y0", "x1", "y1"), row[:6], strict=True)) | {"reason": reason})
 
-    # Same spot, per camera and day. Recordings without a camera or start time are skipped:
-    # nothing says which frames share a view.
+    # Same spot, per camera and day; footage without a start time (Smart Spaces) is one group per
+    # camera, as curate's streams treat it. Recordings without a camera are skipped: nothing says
+    # which frames share a view.
     by_camera_day: dict[tuple, list[tuple]] = defaultdict(list)
     for row in rows:
-        if row[7] is not None and row[8] is not None:
+        if row[7] is not None:
             by_camera_day[(row[6], row[7], row[8])].append(row)
     for key, group in by_camera_day.items():
         b = np.array([r[2:6] for r in group])
