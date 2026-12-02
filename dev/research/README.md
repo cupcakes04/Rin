@@ -21,3 +21,12 @@ Raw runs, weights and frame caches stay in `workspace/` (heavy, gitignored). Onl
 | [m4_training_labels](m4_training_labels/README.md) | Which of SAM3's boxes should train the student? |
 | [m4_selection](m4_selection/README.md) | What do the three selection methods pick from the pool? |
 | [m4_first_curve](m4_first_curve/README.md) | Does a student learn from SAM3's unchecked labels, and does it improve with more frames? |
+| [m5_candidates](m5_candidates/README.md) | Does MEVA hold a rare concept for M5, found from footage facts only? |
+| [m5_datasets](m5_datasets/README.md) | Which public dataset has long fixed-camera video with a concept stock YOLO lacks? |
+| [m5_stock_teacher](m5_stock_teacher/README.md) | Is stock yolo26s weak on forklifts, and is SAM3 good enough to teach them? |
+| [m5_pool](m5_pool/README.md) | Do sample, DINOv3, dedupe and SAM3 give a usable pool and val on Smart Spaces? |
+| [m5_recipe](m5_recipe/README.md) | Does the student recipe train every budget fully, from 25 frames to 500? |
+| [m5_curve](m5_curve/README.md) | Does selecting frames beat random on forklifts, per checked frame (D-17)? |
+| [m6_transporter_test](m6_transporter_test/README.md) | A person-checked test set for the Transporter on W015 |
+| [m6_stock_teacher](m6_stock_teacher/README.md) | Is stock blind to the Transporter, and can SAM3 teach it, with which prompt? |
+| [m6_shortlist](m6_shortlist/README.md) | Can a ranking from frame vectors spare SAM3 most of the pool before it runs? |

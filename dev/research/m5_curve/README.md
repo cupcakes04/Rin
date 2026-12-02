@@ -48,6 +48,19 @@
 
 **Per test scene** (AP50, mean over seeds). Stock already finds W015's forklifts; nearly all of the room is in W020.
 
+**Parked forklifts** (found 2026-12-01 from the scenes' 3D locations): W015's two forklifts never move and stand at the same spots as the two in pool scenes 2025 W001 and W005, so W015's near-1.0 scores can come from learning those two objects' looks; read its column as a check that nothing broke, not as evidence. In W020, 3 of the 9 are parked, at the same spots as in pool scenes 2026 W000–W004, and they hold 91 of its 185 checked boxes (88 on moving ones, 6 unmatched). **The verdict holds on moving forklifts alone** ([parked.py](parked.py): parked boxes as ignore regions, W020 only, mean over seeds with the range):
+
+| Method | N | W020, all forklifts | W020, moving only |
+|---|---|---|---|
+| stock yolo26s | | 0.049 | 0.001 |
+| SAM3 | | 0.825 | 0.658 |
+| random over raw frames | 500 | 0.677 [0.55–0.85] | 0.569 [0.38–0.74] |
+| random in turns | 500 | 0.696 [0.61–0.76] | 0.622 [0.59–0.67] |
+| forklift frames, in turns | 25 | 0.645 [0.61–0.70] | 0.565 [0.49–0.65] |
+| forklift frames, in turns | 250 | **0.845** [0.82–0.88] | **0.731** [0.69–0.78] |
+
+Every score drops (the parked forklifts were the easy half, for the teacher too), but forklift frames in turns at 250 still beat random at 500, with no overlap between their seeds; the lead shrinks from 0.15 to 0.11.
+
 | Method | N | W015 (124 frames) | W020 (176 frames) |
 |---|---|---|---|
 | stock yolo26s | | 0.857 | 0.049 |

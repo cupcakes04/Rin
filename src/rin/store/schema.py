@@ -45,7 +45,7 @@ TABLES: dict[str, pa.Schema] = {
         pa.field("media_id", pa.string(), nullable=False),
         pa.field("frame_idx", pa.int64(), nullable=False),
         pa.field("instance_idx", pa.int64()),                   # null: a whole-frame vector
-        pa.field("kind", pa.string(), nullable=False),          # cls | mean_patch | box_pooled
+        pa.field("kind", pa.string(), nullable=False),          # cls | mean_patch | box_pooled | image
     ]),
     "instances": pa.schema([                                    # one thing found on one frame
         pa.field("instance_idx", pa.int64(), nullable=False),   # counts within the run
@@ -75,7 +75,7 @@ TABLES: dict[str, pa.Schema] = {
     ]),
 }
 
-EMBEDDING_KINDS = ("cls", "mean_patch", "box_pooled")
+EMBEDDING_KINDS = ("cls", "mean_patch", "box_pooled", "image")
 
 RUN_ID_FIELD = pa.field("run_id", pa.string(), nullable=False)
 

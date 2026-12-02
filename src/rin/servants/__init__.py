@@ -12,5 +12,5 @@ Shared by every servant, beside the model folders:
 - `launch.py`: starts a job in its own environment and streams its output.
 - `checksum.py`: the SHA-256 of a checkpoint file, for the run's provenance.
 
-Import a servant by name: `from rin.servants import dinov3, sam3, yolo`.
+Import a servant by name: `from rin.servants import dinov3, gemma, sam3, yolo`.
 """

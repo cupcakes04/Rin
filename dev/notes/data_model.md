@@ -124,7 +124,7 @@ Long format (one row per score), so a new score needs no new column.
 | `run_id`, `row` | str, int | `row` is the row in `runs/<run_id>/embeddings.npy` (float16, N × D) |
 | `media_id`, `frame_idx` | | |
 | `instance_idx` | int or null | Null for a whole-frame vector; set for a per-box vector (D-14, holy grail §4) |
-| `kind` | str | `cls`, `mean_patch`, `box_pooled` |
+| `kind` | str | `cls`, `mean_patch`, `box_pooled` (DINOv3); `image`: a model's own whole-image vector, e.g. EmbeddingGemma 2's, which text queries can search (M6 step 3) |
 
 ### metrics, artifacts
 

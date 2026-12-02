@@ -1,0 +1,27 @@
+# The EmbeddingGemma 2 job's own environment (D-07): job.py runs here, the caller in the core env.
+# Created on the first `gemma` call, or by hand: uv sync --project src/rin/servants/gemma
+# The engine wants sentence-transformers >= 6.1 and transformers >= 5.19, which no other job shares.
+[project]
+name = "rin-gemma-job"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "embeddinggemma_engine",  # the user's engine, from vendors/ (editable: its code, not a copy)
+    "torch==2.14.1",          # the CUDA 13.0 build, from the index below (same as the other jobs)
+    "torchvision==0.29.1",
+    "numpy>=2",
+    "pillow>=11",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+embeddinggemma_engine = { path = "../../../../vendors/gemma_emb_engine", editable = true }
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

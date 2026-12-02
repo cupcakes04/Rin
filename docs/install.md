@@ -115,3 +115,15 @@ uv sync --locked --project src/rin/servants/yolo
 Check: `src/rin/servants/yolo/.venv/bin/python -c "import torch, ultralytics; print(torch.cuda.is_available())"` prints `True`.
 
 Stock checkpoints live in `workspace/checkpoints/yolo/` (e.g. `yolo26s.pt`); pass the file to `train`. The job runs in that folder, where Ultralytics' mixed-precision check looks for `yolo26n.pt`: keep `yolo26n.pt` there, or Ultralytics downloads it into the folder on the first run.
+
+## 10. The EmbeddingGemma 2 environment (GPU)
+
+`gemma.embed` runs the user's engine `vendors/gemma_emb_engine` (installed editable) in a separate environment, defined in `src/rin/servants/gemma/pyproject.toml`: the engine needs `sentence-transformers` 6.1 or newer and `transformers` 5.19 or newer, which no other job shares. Fetch the engine, create the environment, and download the weights at the commit the engine pins:
+
+```bash
+git submodule update --init vendors/gemma_emb_engine
+uv sync --locked --project src/rin/servants/gemma
+hf download google/embeddinggemma-2 --revision f9972ac22e696a105c482202646979e33e4b5a1e
+```
+
+Check: `src/rin/servants/gemma/.venv/bin/python -c "import torch, embeddinggemma_engine; print(torch.cuda.is_available())"` prints `True`.

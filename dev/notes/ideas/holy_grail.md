@@ -18,7 +18,7 @@ flowchart LR
 |---|---|---|
 | Can a student learn a concept COCO lacks from SAM3 alone? | **Yes** on forklifts (synthetic): stock 0.36 AP50, SAM3 0.89; students 0.81 from random frames, 0.905 from 250 frames SAM3 saw a forklift on | [m5_curve](../../research/m5_curve/README.md) |
 | After the teacher: which frames? | Frames SAM3 saw a forklift on, cameras in turns: beat random's 500-frame score with a fifth of the frames (per frame; per box close to random). Whole-frame DINOv3 selection failed, raw and centred | [m5_curve](../../research/m5_curve/README.md#verdict) |
-| Before the teacher: how to cut SAM3's cost? | Dedupe keeps 80% (it removes copies, not a budget); an EmbeddingGemma 2 text shortlist is M6's to measure | [embedding_uses](embedding_uses.md), [M6](../milestones/M6.md) |
+| Before the teacher: how to cut SAM3's cost? | Dedupe keeps 80% (it removes copies, not a budget). A shortlist from frame vectors failed: the best kept 64% of SAM3's frames in the top 25% (M6) | [embedding_uses](embedding_uses.md), [m6_shortlist](../../research/m6_shortlist/README.md) |
 
 ## 1. The problem
 
@@ -35,7 +35,7 @@ flowchart TB
     FIL --> EMB["2 · Embed<br/>DINOv3"]
     EMB --> DED["3 · De-duplicate<br/>cosine 0.99"]
     subgraph BEFORE["Before the teacher: SAM3's cost"]
-        DED --> SHO["4 · Shortlist<br/>text query (M6 measures it)"]
+        DED --> SHO["4 · Shortlist<br/>text query (failed in M6)"]
     end
     SHO --> LAB["5 · Label every candidate<br/>SAM3 concept prompt, gate 0.5 (D-37, D-39)"]
     subgraph AFTER["After the teacher: the person's and the student's budget"]
@@ -53,7 +53,7 @@ flowchart TB
 | 1 Cheap filters | Frame difference or optical flow below a noise floor; variance of the Laplacian (blur); histogram clipped at either end (exposure) | From v1's sampling notes ([stream](../../rin_v1/docs/notes/prefilter_sampling/fiter_raw_stream_tier123.md), [static images](../../rin_v1/docs/notes/prefilter_sampling/static_images_sampling.md)); the stream note scores motion on a 320×180 copy to keep it cheap. CPU only. On MEVA's busy gym hour it removes little: motion ≥ 0.002 (below that the gym is empty) keeps 98%, and no frame is blurred or badly exposed (M2). M5 used no filter (D-41) |
 | 2 Embed | DINOv3 CLS per kept frame | Whole-frame vectors on a fixed camera mostly say which camera (§4) |
 | 3 De-duplicate | Drop frames too similar to one already kept | Removes copies, not a budget: kept 80% of M5's pool ([embedding_uses](embedding_uses.md)) |
-| 4 Shortlist | Rank candidates by a text query, label only the top | Not built; EmbeddingGemma 2, measured against SAM3 in [M6](../milestones/M6.md) step 3. Until then every candidate goes to SAM3 |
+| 4 Shortlist | Rank candidates by a text query, label only the top | Tried with EmbeddingGemma 2 in M6 step 3 and failed ([m6_shortlist](../../research/m6_shortlist/README.md)): a frame's vector dilutes a small object. Every candidate goes to SAM3 |
 | 5 Label | SAM3 concept prompt (the task's class) gives boxes and masks, on every candidate | Training keeps boxes ≥ 0.5 (D-39). M5: 51,119 frames in about 3 h |
 | 6 Select | Spend budget N on the labelled candidates | Methods in §3; reading SAM3's labels is allowed here (D-44) |
 | 7 Check | A person accepts or rejects frames and records | The test set is checked in full; training frames so far go unchecked |
@@ -121,7 +121,7 @@ This is the most likely place the idea fails at first, and the most interesting 
 - **Leakage.** Never split by frame (D-13).
 - **Thresholds don't travel.** M2's numbers (motion ≥ 0.002, cosine 0.99) fit this gym, this model and this input size; another camera or model shifts them. What transfers is a rule set *relative to each stream*: a cut-off taken from the stream's own distribution (e.g. drop frames closer than a typical 0.5 s neighbour), vectors with the camera's mean removed, or a budget instead of a threshold. The fully general signal comes in round 2: the student's own uncertainty is defined by the model being trained, not by the footage. A VLM fits semantic filters ("frames with someone carrying a box", [search.md](search.md)), not near-duplicate removal.
 - **Synthetic footage is busy all the time.** Smart Spaces' clips are 5 minutes of constant activity (dedupe keeps 93–99% of the busy scenes), unlike real CCTV, which is mostly idle. So M5 and M6 can't measure the biggest before-the-teacher saving on real footage: a motion filter and dedupe dropping idle hours before SAM3 sees them. Motion belongs there, as a filter; as a ranker after the teacher it failed in M5, because it ranks by whatever moves most (walking workers), not by the concept. Measuring it needs long real footage with idle stretches: [M7](../milestones/README.md) (D-46).
-- **Cost.** SAM3 time per frame sets what a new concept costs: about 3 h for M5's 51,119 candidates. The shortlist (step 4) is the attempt to cut it.
+- **Cost.** SAM3 time per frame sets what a new concept costs: about 3 h for M5's 51,119 candidates. The shortlist (step 4) tried to cut it and failed (M6).
 
 ## 7. Later
 
