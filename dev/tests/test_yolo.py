@@ -70,8 +70,9 @@ def test_train_files_weights_metrics_and_leaves_the_export_untouched(
     assert run.info["model"] == "yolo26s" and run.info["checkpoint"] == "checkpoints/yolo/yolo26s.pt"
     assert len(run.info["checkpoint_sha256"]) == 64
     assert seen["epochs"] == 4 and seen["seed"] == 1 and run.tags == {"n": 8}
-    # The optimizer is stated (D-40): what Ultralytics' "auto" picked for M4, one step per 8 batches.
-    stated = {"optimizer": "AdamW", "lr0": 0.002, "momentum": 0.9, "warmup_bias_lr": 0.0, "accumulate": 8}
+    # The optimizer is stated (D-40): what Ultralytics' "auto" picked for M4, Ultralytics' own bias
+    # warm-up (M6 step 4a), one step per 8 batches.
+    stated = {"optimizer": "AdamW", "lr0": 0.002, "momentum": 0.9, "warmup_bias_lr": 0.1, "accumulate": 8}
     assert {k: seen[k] for k in stated} == stated and {k: run.config[k] for k in stated} == stated
     after = sorted(p.relative_to(m.layout.run_dir(exported.id)) for p in m.layout.run_dir(exported.id).rglob("*"))
     assert after == before  # the labels cache went into the copy, not the export

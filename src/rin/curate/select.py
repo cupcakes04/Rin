@@ -8,6 +8,11 @@ scope "pool", the method ranks all frames as one: needed when there are more cam
 budget, where one frame per camera leaves a method nothing to choose (D-38). `kcenter` and
 `kmeans_stratified` use Euclidean distance between raw vectors; `random` uses none. Only `pool`
 frames are selected.
+
+With per-box vectors (`kind` in BOX_KINDS, one vector per object, e.g. `box_pooled`), the method
+ranks the boxes instead of the frames, and a frame enters the ranking at its first picked box,
+bringing its other boxes along: the first N frames then cover the variety of the objects, not of
+the frames (M6 step 4c). Every frame must hold at least one box vector.
 """
 
 from __future__ import annotations
@@ -22,6 +27,8 @@ from rin.master import Master
 from rin.run import Run
 
 METHODS = ("random", "kcenter", "kmeans_stratified")
+BOX_KINDS = ("box_pooled",)
+"""Vector kinds with one vector per box (instance_idx set), ranked per box."""
 SCOPES = ("stream", "pool")
 KMEANS_ITERATIONS = 100
 """At most this many k-means updates; it stops earlier once no frame changes cluster."""
@@ -93,16 +100,18 @@ def select(
         config["clusters"] = clusters
     inputs = [frames.id] if emb is None else [frames.id, emb.id]
     with m.writer(step="curate.select", config=config, inputs=inputs) as w:
+        per_box = emb is not None and kind in BOX_KINDS
         rows = m.sql(
             f"""SELECT s.media_id, s.frame_idx, e.row, {stream_sql()} AS stream
                 FROM frame_sets s
                 JOIN media d USING (media_id)
-                LEFT JOIN (SELECT * FROM embeddings WHERE run_id = ? AND kind = ? AND instance_idx IS NULL) e
+                LEFT JOIN (SELECT * FROM embeddings WHERE run_id = ? AND kind = ?
+                           AND instance_idx IS {"NOT NULL" if per_box else "NULL"}) e
                      USING (media_id, frame_idx)
                 WHERE s.run_id = ?
-                ORDER BY s.media_id, s.frame_idx""",
+                ORDER BY s.media_id, s.frame_idx, e.instance_idx""",
             [emb.id if emb is not None else "", kind, frames.id],
-        ).fetchall()
+        ).fetchall()  # one row per frame, or per box with per-box vectors
         if emb is not None:
             missing = [(media_id, idx) for media_id, idx, row, _ in rows if row is None]
             if missing:
@@ -117,7 +126,7 @@ def select(
         ranked = []
         for stream in [names[k] for k in rng.permutation(len(names))]:
             members = by_stream[stream]
-            n = min(n_max, len(members))
+            n = len(members) if per_box else min(n_max, len(members))  # boxes: rank all, cut by frames below
             if method == "random":
                 picks = [int(p) for p in rng.permutation(len(members))[:n]]
             else:
@@ -129,7 +138,15 @@ def select(
                         raise ValueError(f"{stream} has {len(members)} frames, fewer than clusters={clusters}")
                     picks = _stratified(_kmeans(x, clusters, rng), n, rng)
             ranked.append([members[p] for p in picks])
-        order = _in_turns(ranked)[:n_max]
+        order = _in_turns(ranked)
+        if per_box:  # a frame's first picked box places it
+            first, seen = [], set()
+            for i in order:
+                if rows[i][:2] not in seen:
+                    seen.add(rows[i][:2])
+                    first.append(i)
+            order = first
+        order = order[:n_max]
 
         w.write("frame_sets", pa.table({
             "media_id": [rows[i][0] for i in order],

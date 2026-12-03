@@ -55,7 +55,7 @@ def train(
     optimizer: str = "AdamW",
     lr0: float = 0.002,
     momentum: float = 0.9,
-    warmup_bias_lr: float = 0.0,
+    warmup_bias_lr: float = 0.1,
     accumulate: int = 8,
     epoch_images: int | None = None,
     tags: dict[str, Any] | None = None,
@@ -65,9 +65,11 @@ def train(
     score (no early stop). `imgsz` is the training image size (a multiple of 32); `batch`
     images per batch; `seed` seeds Ultralytics (deterministic mode).
 
-    The optimizer is stated, never Ultralytics' "auto" (D-40): `optimizer`, `lr0`, `momentum`
-    and `warmup_bias_lr` default to what "auto" picked for M4's runs, and `accumulate` batches
-    make one optimizer step (8 batches of 8: Ultralytics' default of 64 images per step).
+    The optimizer is stated, never Ultralytics' "auto" (D-40): `optimizer`, `lr0` and `momentum`
+    default to what "auto" picked for M4's runs, and `accumulate` batches make one optimizer step
+    (8 batches of 8: Ultralytics' default of 64 images per step). `warmup_bias_lr` is Ultralytics'
+    own 0.1: at M4's 0 the new class head's random start set the score of a sparse training set
+    (M6 step 4a: the same 100 frames scored 0.10 to 0.44 over three seeds; 0.31 to 0.41 at 0.1).
 
     `epoch_images`: a training set smaller than this is repeated (each frame hard-linked again,
     with its labels) until one epoch shows exactly this many images: whole copies, then the

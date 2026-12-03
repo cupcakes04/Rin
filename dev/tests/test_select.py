@@ -172,3 +172,45 @@ def test_select_checks_arguments(m: Master, frames: Run, kwargs: dict, error: st
     emb = None if kwargs["method"] == "random" else _on_a_line(m, frames)
     with pytest.raises(ValueError, match=error):
         curate.select(m, frames, emb, **{"n_max": 5, "seed": 0, **kwargs})
+
+
+def _box_embedding(m: Master, frames: Run, boxes: dict[tuple[str, int], list[list[float]]]) -> Run:
+    """A stand-in for dinov3.embed_boxes: the given vectors, one per box, for each (camera, frame_idx)."""
+    keys = [(mid, i, c) for mid, i, c in _keys(m, frames) if (c, i) in boxes]
+    rows = [(mid, i, b, v) for mid, i, c in keys for b, v in enumerate(boxes[(c, i)])]
+    with m.writer(step="dinov3.embed_boxes", config={}, inputs=[frames.id]) as w:
+        np.save(w.tmp_dir / "embeddings.npy", np.array([v for *_, v in rows], np.float16))
+        w.write("embeddings", pa.table({
+            "row": pa.array(range(len(rows)), pa.int64()),
+            "media_id": [r[0] for r in rows],
+            "frame_idx": pa.array([r[1] for r in rows], pa.int64()),
+            "instance_idx": pa.array([r[2] for r in rows], pa.int64()),
+            "kind": ["box_pooled"] * len(rows),
+        }))
+    return m.run(w.run_id)
+
+
+def test_box_vectors_rank_boxes_and_place_a_frame_at_its_first_box(m: Master, frames: Run) -> None:
+    """Every frame holds a box near the others; A's frame 0 also holds a far box at +1000, B's frame 0 one at
+    -1000. Per box, kcenter reaches both far boxes within its first three picks, whatever box it starts from."""
+    boxes = {(c, i): [[float(i), 0.0]] for _, i, c in _keys(m, frames)}
+    boxes[("A", 0)].append([1000.0, 0.0])
+    boxes[("B", 0)].append([-1000.0, 0.0])
+    emb = _box_embedding(m, frames, boxes)
+    for seed in range(5):
+        sel = curate.select(m, frames, emb, method="kcenter", n_max=28, seed=seed, kind="box_pooled", scope="pool")
+        picks = _picks(m, sel)
+        assert len(picks) == len(set(picks)) == 28  # each frame once, though 30 boxes
+        assert {("A", 0), ("B", 0)} <= set(picks[:3])
+    assert sel.config["kind"] == "box_pooled"
+    full = curate.select(m, frames, emb, method="kcenter", n_max=28, seed=0, kind="box_pooled", scope="pool")
+    short = curate.select(m, frames, emb, method="kcenter", n_max=5, seed=0, kind="box_pooled", scope="pool")
+    assert _picks(m, short) == _picks(m, full)[:5]  # the budget counts frames, not boxes
+
+
+def test_box_vectors_refuse_a_frame_without_a_box(m: Master, frames: Run) -> None:
+    boxes = {(c, i): [[float(i), 0.0]] for _, i, c in _keys(m, frames) if (c, i) != ("B", 3)}
+    emb = _box_embedding(m, frames, boxes)
+    with pytest.raises(ValueError, match="no 'box_pooled' vector for 1 frames"):
+        curate.select(m, frames, emb, method="kmeans_stratified", n_max=10, seed=0, clusters=3, kind="box_pooled",
+                      scope="pool")

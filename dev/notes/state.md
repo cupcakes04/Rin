@@ -2,7 +2,7 @@
 
 > The handoff between sessions. The agent rewrites this file at the end of every session ([CLAUDE.md, "How we iterate"](../../CLAUDE.md#how-we-iterate)). Current truth only.
 
-**Updated:** 2026-12-02 (M6 step 3 done)
+**Updated:** 2026-12-03 (M6 step 4 done, Part A complete)
 
 ## Phase
 
@@ -13,7 +13,7 @@ flowchart LR
 ```
 
 ## Done
-- **Direction and decisions:** D-01 … D-47 agreed, D-48 Proposed, nothing Open ([decisions.md](decisions.md)). Design target: [usage.md](usage.md) on [data_model.md](data_model.md).
+- **Direction and decisions:** D-01 … D-48 agreed, nothing Proposed or Open ([decisions.md](decisions.md)). Design target: [usage.md](usage.md) on [data_model.md](data_model.md).
 - **M1 to M4 closed.** What exists and its rules: [docs/core.md](../../docs/core.md); setup: [docs/install.md](../../docs/install.md). 220 CPU tests.
 - **The test set** (M3): run `20261127-094340-human.annotate-64f9`, 300 checked frames from five days; as COCO truth: `20261127-152506-export.coco-8bc8`.
 - **M4 (closed 2026-11-27, after the audit's fixes in step 6):**
@@ -30,14 +30,15 @@ flowchart LR
   - The audit ([2026-11-30](../audits/2026-11-30.md), triage at its end): code fixes in, its M6 points in [M6.md](milestones/M6.md), three rows parked.
 
 ## Next
-1. **M6 step 4** ([M6.md](milestones/M6.md)), the curve with per-box vectors and the rarity arm: plan it in detail with the user before coding (the seed row and SAM3's false-positive cameras come first). SAM3 "yellow cart" already covers pool and val (`20261201-230727-sam3.concept-1bab`, `20261202-013228-sam3.concept-7c73`), so step 4 costs training runs and DINOv3 box vectors only.
+1. **M6 Part B** ([M6.md](milestones/M6.md)), planned and agreed 2026-12-03 (D-45): step 5 picks a teacher for vests and hard hats. **5a is built and waits on the user:** 300 person boxes to classify in the viewer `m6_ppe_check` ([m6_ppe_teacher](../research/m6_ppe_teacher/README.md)); then `crops.py file`, then the teachers (T1 SAM3 with a rule, T3 concept head; T2 VLM only if both fail).
+   **Step 4 is done** ([m6_curve](../research/m6_curve/README.md)): 4a trains at `warmup_bias_lr` 0.1 (D-40); **4b passes** (100 Transporter frames beat 500 random); **4c fails** (per-box variety loses to turns); **4d is mixed** (selection beats random at 5% and 1%, but at 1% the teacher's errors cost it 0.18–0.34); **4e passes** ([review by group](../research/m6_curve/README.md#4e-review-by-group-at-1)): 125 boxes shown per pool removed 99% of SAM3's wrong boxes and won back +0.190 of the −0.273 at N = 100. Scripts in `dev/research/m6_curve/`, resumable. Val `20261202-082032-curate.union-b5e8`; test frames `20261202-082032-curate.union-1513`.
    Done in M6 so far: the checked Transporter test (600 W015 frames, 128 boxes, [m6_transporter_test](../research/m6_transporter_test/README.md)); stock blind, SAM3 "yellow cart" AP50 0.645, gate 0.3 (D-47, [m6_stock_teacher](../research/m6_stock_teacher/README.md)); **step 3's shortlist fails** ([m6_shortlist](../research/m6_shortlist/README.md)): the best ranking from frame vectors, a DINOv3 classifier on 300 labelled frames, keeps 64% of SAM3's Transporter frames in val's top 25%, against the 90% asked; text and crop queries on Gemma vectors keep 36–51% (random 28%). The before-the-teacher selection stays dedupe (D-44).
 2. M6 started 2026-12-01. Part A's concept is now the **Transporter**, not the pallet jack: every pallet truck is a parked prop (D-45). Per-box vectors are in Part A. Part A stays before Part B: it is M5 with only the concept changed, so Part B's new teacher can be read against it. M5's verdict holds on W020's moving forklifts alone ([m5_curve](../research/m5_curve/README.md)).
 3. Then M7, before the teacher on real idle footage (D-46; its dataset search can run during M6), and the loop in M8.
 
 ## Waiting on the user
-- **D-48 (Proposed):** take the Gemma shortlist out of M7, after step 3's failure ([decisions](decisions.md#proposed)).
-- **Commit:** M6's start (D-45 rewritten, M6.md, m5_curve's parked-forklift check (`parked.py` and its table), the research index, `dev/research/m6_transporter_test/`, `dev/research/m6_stock_teacher/`, the `gemma` servant with its tests and docs, the `image` embedding kind, `dev/research/m6_shortlist/` with its verdict, D-44 and D-45 updated, D-48 proposed).
+- **M6 step 5a:** classify the 300 person boxes in `m6_ppe_check` (the classes and steps: [crops.py](../research/m6_ppe_teacher/crops.py)'s docstring; about 20 min).
+- **Commit:** M6's start (D-45 rewritten, M6.md, m5_curve's parked-forklift check (`parked.py` and its table), the research index, `dev/research/m6_transporter_test/`, `dev/research/m6_stock_teacher/`, the `gemma` servant with its tests and docs, the `image` embedding kind, `dev/research/m6_shortlist/` with its verdict, `dev/research/m6_curve/` (curve.py, report.py, curve.png, README with 4a to 4e, rarity.png; 4d's `thin`/`rarity` and 4e's `review_groups`/`review`), M6.md's step 4 plan, D-40 and `yolo.train`'s default at `warmup_bias_lr` 0.1 with its test and docs, `dinov3.embed_boxes` and per-box ranking in `curate.select` (with `dev/tests/test_dinov3.py`, `test_select.py`, docs/core.md), the dense-concept idea (agreed), review by group (review_by_exception) and its 4e result, the concept-naming idea, Part B's plan (D-45, M6.md) and `dev/research/m6_ppe_teacher/`, `dev/scripts/progress.py` and CLAUDE.md's progress-page rule, D-44 to D-46 updated, D-48 agreed, the search idea's scene-level note).
 
 ## Vendor feature requests (to the user)
 None open.

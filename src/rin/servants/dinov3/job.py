@@ -4,7 +4,8 @@
 
 Reads spec.json (model, revision, size, what, batch_size, images) and writes, next to it:
 - embeddings.npy: float16, (len(what) * len(images), dim). Rows are grouped by kind in the
-  order of `what`; within a kind, in the order of `images`.
+  order of `what`; within a kind, in the order of `images`. With `boxes` (what = ["box_pooled"]),
+  one row per box instead, image by image, each image's boxes in their order.
 - job.json: the model revision and library versions, for the run's provenance.
 """
 
@@ -19,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 import transformers
 from huggingface_hub import try_to_load_from_cache
 from PIL import Image
@@ -53,8 +55,13 @@ def main(spec_file: Path) -> None:
     model = model.cuda().eval()
     registers = model.config.num_register_tokens
     n = len(paths)
+    boxes = spec.get("boxes")
+    if boxes is not None and (what != ["box_pooled"] or len(boxes) != n):
+        raise SystemExit("boxes needs what = ['box_pooled'] and one list of boxes per image")
+    first_row = np.concatenate([[0], np.cumsum([len(b) for b in boxes])]) if boxes is not None else None
+    rows = int(first_row[-1]) if boxes is not None else len(what) * n
     vectors = np.lib.format.open_memmap(
-        out_dir / "embeddings.npy", mode="w+", dtype=np.float16, shape=(len(what) * n, model.config.hidden_size)
+        out_dir / "embeddings.npy", mode="w+", dtype=np.float16, shape=(rows, model.config.hidden_size)
     )
 
     def prepare(batch: list[str]) -> torch.Tensor:
@@ -81,9 +88,15 @@ def main(spec_file: Path) -> None:
             if not torch.isfinite(tokens).all():
                 raise RuntimeError(f"Non-finite DINOv3 output in the batch starting at image {s}")
             # tokens: [CLS, `registers` register tokens, patch tokens...]
-            by_kind = {"cls": tokens[:, 0], "mean_patch": tokens[:, 1 + registers :].mean(dim=1)}
-            for k, kind in enumerate(what):
-                vectors[k * n + s : k * n + s + len(pixels)] = by_kind[kind].to(torch.float16).cpu().numpy()
+            if boxes is not None:
+                grid = tokens[:, 1 + registers :].reshape(len(pixels), height // 16, width // 16, -1).permute(0, 3, 1, 2)
+                for j in range(len(pixels)):
+                    pooled = pool_boxes(grid[j], boxes[s + j], spec["margin"], spec["grid"])
+                    vectors[first_row[s + j] : first_row[s + j + 1]] = pooled.to(torch.float16).cpu().numpy()
+            else:
+                by_kind = {"cls": tokens[:, 0], "mean_patch": tokens[:, 1 + registers :].mean(dim=1)}
+                for k, kind in enumerate(what):
+                    vectors[k * n + s : k * n + s + len(pixels)] = by_kind[kind].to(torch.float16).cpu().numpy()
             if (b + 1) % 20 == 0 or b + 1 == len(starts):
                 done = min(s + batch_size, n)
                 print(f"{done}/{n} frames, {done / (time.perf_counter() - started):.1f} frames/s", flush=True)
@@ -94,6 +107,25 @@ def main(spec_file: Path) -> None:
         "model_revision": _revision(spec["model"], spec["revision"]),
         "versions": {"torch": torch.__version__, "transformers": transformers.__version__},
     }))
+
+
+def pool_boxes(grid: torch.Tensor, boxes: list[list[float]], margin: float, bins: int) -> torch.Tensor:
+    """RoIAlign of each box on one image's patch grid (C, h, w), as v1's pooler: the box widened
+    by `margin` of its size on each side and clamped to the image, `bins` x `bins` bin centres
+    sampled bilinearly (grid_sample with align_corners=False, so -1 and +1 are the image's edges
+    and normalized u maps to 2u - 1; samples past an edge take the border patch), then averaged.
+    boxes: [x0, y0, x1, y1] in [0, 1]. Returns (len(boxes), C)."""
+    b = torch.tensor(boxes, dtype=torch.float32, device=grid.device)
+    w, h = b[:, 2] - b[:, 0], b[:, 3] - b[:, 1]
+    x0, x1 = (b[:, 0] - margin * w).clamp(0, 1), (b[:, 2] + margin * w).clamp(0, 1)
+    y0, y1 = (b[:, 1] - margin * h).clamp(0, 1), (b[:, 3] + margin * h).clamp(0, 1)
+    centres = (torch.arange(bins, device=grid.device, dtype=torch.float32) + 0.5) / bins
+    gx = 2 * (x0[:, None] + centres[None] * (x1 - x0)[:, None]) - 1          # (n, bins)
+    gy = 2 * (y0[:, None] + centres[None] * (y1 - y0)[:, None]) - 1
+    mesh = torch.stack([gx[:, None, :].expand(-1, bins, -1), gy[:, :, None].expand(-1, -1, bins)], dim=-1)
+    sample = mesh.reshape(1, len(boxes), bins * bins, 2)                      # one row of samples per box
+    out = F.grid_sample(grid[None].float(), sample, mode="bilinear", padding_mode="border", align_corners=False)
+    return out[0].mean(dim=2).T                                               # (C, n, bins²) -> (n, C)
 
 
 def _revision(model: str, revision: str) -> str:

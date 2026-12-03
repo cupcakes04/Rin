@@ -23,7 +23,7 @@ flowchart LR
 
 ## What counts as a concept (2026-11-28)
 
-**The gap is required, rarity is a bonus** (the user, 2026-11-28). M4 failed because stock was already good, so a concept stock can't detect fixes it on its own. Rarity makes random worse, so selection's win would be larger and clearer, but a common concept still tests selection through redundancy and coverage, readable once the curve is steep.
+**The gap is required, rarity is a bonus** (the user, 2026-11-28). M4 failed because stock was already good, so a concept stock can't detect fixes it on its own. Rarity makes random worse, so selection's win would be larger and clearer, but a common concept still tests selection through redundancy and coverage, readable once the curve is steep. Measured in M6 step 4d: at 1% random scored nothing up to 250 frames, but the teacher's precision fell with the concept's frequency (its errors don't thin out), so for a rare concept the person's check of the teacher's picks matters more than which frames ([m6_curve](../../research/m6_curve/README.md#4d-the-rarity-arm)).
 
 The student detects in one frame, so the concept must be visible in one frame. It comes in two kinds; examples such as a vest are not the target:
 
@@ -39,5 +39,21 @@ flowchart LR
 - **The teacher follows the kind.** SAM3 labels objects from a text prompt. A modifier needs SAM3 to find the person and something to judge the modifier: a second SAM3 prompt plus a rule (a vest box inside a person box), or a VLM on a padded crop (the user's hunch). Which one is measured on the chosen concept, not built up front.
 
 **Cost.** A new pool and test footage; a person checks a new test set. Risks: the teacher may be weak on the concept, measured before anything is built on it. A small concept barely moves a whole-frame DINOv3 vector, so whole-frame selection may miss it where crop features or text search wouldn't ([holy_grail §4](holy_grail.md#4-the-main-risk-fixed-cameras)); the curve shows whether it does.
+
+## Gap and quantity together (the user, 2026-12-02)
+
+**The idea.** M4's people were many per frame but stock already knew them; M5's forklifts and M6's Transporter are new but about one per frame. A concept that is both new and dense (many per frame, e.g. parts on a conveyor in manufacturing, items on trays in healthcare) would test something neither did.
+
+**What it would test that M5 and M6 don't (agent's view):**
+- **A per-box budget, not per frame.** M5's win was per frame: frames SAM3 saw a forklift on carry more boxes, and per box they were close to random. When every frame holds many objects, "frames with the object" stops being an edge, so a selection has to win by *which* objects. That is the question of per-box vectors ([M6](../milestones/M6.md) step 4c), so dense data is where they should pay most.
+- **Counting as a score**, beside AP: the count error per frame.
+- **The labelling cost comes back:** 50 boxes per frame to check is M3's crowd pain ([crowd_labelling](crowd_labelling.md)), so the person's time, not the frame count, is the budget, and review by exception ([review_by_exception](review_by_exception.md)) becomes part of the test.
+- **The teacher's risk:** SAM3 on many small, touching, look-alike objects may merge or miss them; measured on a few frames before anything is built.
+
+**Data:** none chosen. It needs fixed-camera video with an open licence, a concept COCO lacks, many per frame, and objects that come and go (parts on a conveyor do; stock on a shelf doesn't). A desk search, as for M5 ([m5_datasets](../../research/m5_datasets/README.md)).
+
+**Not now:** M6 changes the concept, M7 the footage; one change at a time. 4c's verdict (the old trigger): varied objects lost on the Transporter, mostly because equal shares per group moved the budget to another scene and onto SAM3's errors ([m6_curve](../../research/m6_curve/README.md#the-result)), not because one object per frame left nothing to choose. Dense data doesn't fix that rule. **Trigger:** a per-box selection that at least ties turns on the Transporter (groups inside streams, or shares by group size), or a user need for counting.
+
+**Agreed (the user's yes, 2026-12-03):** the user asked whether to flag this for M7 and find the data. Not inside M7: D-46 makes M7 a no-student cost table on long idle footage, and a dense new concept would add a second change plus students. Instead, the desk search for dense data runs during M7, as M7's footage search ran during M6, and the dense concept becomes a candidate for the milestone after M7, chosen when M7 closes. The question it answers changes: not per-box variety (4c showed that needs a fair share rule first), but whether selection still wins when every frame is crowded, with a count error beside AP.
 
 **Next concepts on Smart Spaces, after M5** (the user, 2026-11-29): a milestone of their own, planned as [M6](../milestones/M6.md) (D-45).

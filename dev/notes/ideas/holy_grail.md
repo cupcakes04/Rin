@@ -17,7 +17,7 @@ flowchart LR
 | Question | Status | Where |
 |---|---|---|
 | Can a student learn a concept COCO lacks from SAM3 alone? | **Yes** on forklifts (synthetic): stock 0.36 AP50, SAM3 0.89; students 0.81 from random frames, 0.905 from 250 frames SAM3 saw a forklift on | [m5_curve](../../research/m5_curve/README.md) |
-| After the teacher: which frames? | Frames SAM3 saw a forklift on, cameras in turns: beat random's 500-frame score with a fifth of the frames (per frame; per box close to random). Whole-frame DINOv3 selection failed, raw and centred | [m5_curve](../../research/m5_curve/README.md#verdict) |
+| After the teacher: which frames? | Frames SAM3 saw a forklift on, cameras in turns: beat random's 500-frame score with a fifth of the frames (per frame; per box close to random). M6 repeated it on the Transporter: 100 such frames beat 500 random. Whole-frame DINOv3 selection failed, raw and centred; per-box groups in equal shares lost to turns (M6). On a pool thinned to 1% Transporter frames, the teacher's errors dominated the picks; a person rejecting its boxes by group (125 shown per pool) won most of the loss back (M6) | [m5_curve](../../research/m5_curve/README.md#verdict), [m6_curve](../../research/m6_curve/README.md) |
 | Before the teacher: how to cut SAM3's cost? | Dedupe keeps 80% (it removes copies, not a budget). A shortlist from frame vectors failed: the best kept 64% of SAM3's frames in the top 25% (M6) | [embedding_uses](embedding_uses.md), [m6_shortlist](../../research/m6_shortlist/README.md) |
 
 ## 1. The problem

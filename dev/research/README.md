@@ -30,3 +30,5 @@ Raw runs, weights and frame caches stay in `workspace/` (heavy, gitignored). Onl
 | [m6_transporter_test](m6_transporter_test/README.md) | A person-checked test set for the Transporter on W015 |
 | [m6_stock_teacher](m6_stock_teacher/README.md) | Is stock blind to the Transporter, and can SAM3 teach it, with which prompt? |
 | [m6_shortlist](m6_shortlist/README.md) | Can a ranking from frame vectors spare SAM3 most of the pool before it runs? |
+| [m6_curve](m6_curve/README.md) | On the Transporter: how much is training luck, does selecting from SAM3's labels still win, do varied objects or rarity change it, and does reviewing the teacher's boxes by group fix rarity? |
+| [m6_ppe_teacher](m6_ppe_teacher/README.md) | Which teacher tells per person box whether they wear a vest or a hard hat: SAM3 with a rule, a concept head on box vectors, or a VLM? |
