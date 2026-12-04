@@ -32,3 +32,5 @@ Raw runs, weights and frame caches stay in `workspace/` (heavy, gitignored). Onl
 | [m6_shortlist](m6_shortlist/README.md) | Can a ranking from frame vectors spare SAM3 most of the pool before it runs? |
 | [m6_curve](m6_curve/README.md) | On the Transporter: how much is training luck, does selecting from SAM3's labels still win, do varied objects or rarity change it, and does reviewing the teacher's boxes by group fix rarity? |
 | [m6_ppe_teacher](m6_ppe_teacher/README.md) | Which teacher tells per person box whether they wear a vest or a hard hat: SAM3 with a rule, a concept head on box vectors, or a VLM? |
+| [m6_hat_test](m6_hat_test/README.md) | The hard-hat test on W020: is stock's person box a poor hard-hat detector, and does SAM3 with a rule teach it? |
+| [m6_hat_curve](m6_hat_curve/README.md) | The hard-hat curve: students close stock's gap; selection wins at equal frames but ties random's 500 at 250 (D-17 fails), the concept being on 83% of frames |

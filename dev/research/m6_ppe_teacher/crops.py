@@ -15,12 +15,13 @@ The person sets each drawn box's class and tags the frame "done":
     vest      reflective stripes on the torso (vest or jacket), no hard hat
     hat       a hard hat, no vest
     vest_hat  both
-    unsure    either one can't be told
-Boxes are not added, moved or deleted.
+    unsure    either one can't be told, or the box isn't a whole enough person
+A cap is not a hard hat. A box that isn't a person (an arm, a hidden person) may be deleted.
+Boxes the person adds are kept and counted, though they aren't part of the random draw.
 
 `file`: the frames tagged "done" must be the first k of the ranking (the checked frames are then
-themselves a random sample, D-28), and each frame must hold exactly the boxes drawn, within IoU 0.9;
-anything else is refused before a run is written.
+themselves a random sample, D-28); boxes deleted, and boxes added (no drawn box within IoU 0.9),
+are counted.
 """
 import json
 import sys
@@ -129,20 +130,21 @@ def file() -> None:
     for media_id, frame_idx, x0, y0, x1, y1 in m.sql(
             "SELECT media_id, frame_idx, x0, y0, x1, y1 FROM instances WHERE run_id = ?", [drawn.id]).fetchall():
         start.setdefault((media_id, frame_idx), []).append((x0, y0, x1, y1))
+    deleted = added = 0
     for f in seen["frames"]:
         if "done" not in f["tags"]:
             continue
         key = (f["media_id"], f["frame_idx"])
         boxes = [(x, y, x + w, y + h) for x, y, w, h in (b["xywh"] for b in f["boxes"])]
-        unmatched = [b for b in start[key] if not any(iou(b, d) >= 0.9 for d in boxes)]
-        if len(boxes) != len(start[key]) or unmatched:
-            raise ValueError(f"Frame {key} (rank {rank[key]}) holds {len(boxes)} boxes against {len(start[key])} drawn, "
-                             f"{len(unmatched)} drawn ones moved or gone: set classes only")
+        new = [d for d in boxes if not any(iou(b, d) >= 0.9 for b in start[key])]
+        added += len(new)
+        deleted += len(start[key]) - (len(boxes) - len(new))
         bad = [b["class"] for b in f["boxes"] if b["class"] not in CLASSES]
         if bad:
             raise ValueError(f"Frame {key}: classes {bad} aren't in {CLASSES}")
     checked = human.annotate(m, drawn, view=VIEW, field=FIELD, who="nic", crowd_class=None)
-    print(f"CHECKED {checked.id}: {len(done)} frames (ranks 0-{done[-1]})")
+    print(f"CHECKED {checked.id}: {len(done)} frames (ranks 0-{done[-1]}), {deleted} drawn boxes deleted (not a person), "
+          f"{added} boxes the person drew (kept: real people, but not part of the random draw)")
     counts = m.sql(f"""SELECT regexp_extract(d.path, '{SCENE}', 1) AS scene, count(*) AS boxes,
                               count(*) FILTER (WHERE class IN ('vest', 'vest_hat')) AS vest,
                               count(*) FILTER (WHERE class IN ('hat', 'vest_hat')) AS hat,

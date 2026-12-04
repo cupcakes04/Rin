@@ -35,13 +35,19 @@ def write(log: Path, total: int, out: Path, running: bool) -> None:
     results = [ln for ln in lines if ln.startswith("RESULT")]
     marks = [ln for ln in lines if ln.startswith(("RESULT", "SELECTION", "THIN", "VAL"))]
     minutes = [float(x) for x in re.findall(r"\[(\d+(?:\.\d+)?) min\]", "\n".join(results))]
-    bar = next((ln for ln in reversed(lines) if "it/s" in ln or "%" in ln), "")
+    bar = next((ln for ln in reversed(lines) if any(s in ln for s in ("it/s", "%", "images/s", "frames/s"))), "")
     failed = "Traceback" in text
     state = "failed (see the Traceback below)" if failed else "running" if running else "finished"
     head = [f"# Progress: {log.name}", "",
             f"- **{len(results)} of {total} done**, {state}; page refreshed {datetime.now():%Y-%m-%d %H:%M}",
             f"- log: `{log}`"]
-    if minutes and running:
+    counter = re.search(r"(\d+)/(\d+) images, ([\d.]+) images/s", bar) if running else None
+    if counter and float(counter.group(3)) > 0:  # a servant's own counter beats the average over units
+        done_i, total_i, rate = int(counter.group(1)), int(counter.group(2)), float(counter.group(3))
+        left = (total_i - done_i) / rate / 60
+        head.append(f"- this run: {done_i:,} of {total_i:,} images at {rate} images/s; {left / 60:.1f} h left, "
+                    f"done near {datetime.now() + timedelta(minutes=left):%H:%M}")
+    elif minutes and running:
         avg = sum(minutes) / len(minutes)
         left = max(total - len(results), 0) * avg
         head.append(f"- about {avg:.1f} min each; {left / 60:.1f} h left, done near {datetime.now() + timedelta(minutes=left):%H:%M}")
