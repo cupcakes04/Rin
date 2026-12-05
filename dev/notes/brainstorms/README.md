@@ -9,3 +9,4 @@ Once all of a brainstorm's points have landed and the raw text is no longer need
 | Date | Processed | Topic |
 |---|---|---|
 | 2026-11-23 | [processed_2026-11-23.md](processed_2026-11-23.md) | Core reset: why v1 failed, model roles, holy grail, roles |
+| 2026-12-05 | [processed_2026-12-05.md](processed_2026-12-05.md) | The direction talk after M6: the capability map, real footage, consolidation |

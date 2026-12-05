@@ -1,23 +1,118 @@
-# Research
+# Research: what Rin knows
 
-Write-ups of experiments: one Markdown file per question (e.g. "does curated selection beat random?", the holy grail proof in M5).
+Two layers:
+- **This page, the findings:** what is known, organised by what a user wants out of video, not by when it was measured. Each finding gives its claim, how solid it is, and the write-ups that prove it.
+- **The write-ups** (one folder each, [listed below](#write-ups)): the lab notebook. Each holds the question, the setup as run ids from `workspace/store/`, small result tables and plots, and the verdict. Write-ups are frozen once their milestone closes, so every number stays traceable. A new result gets a new write-up and updates this page.
 
-Each write-up holds:
-- **the question** and what would count as an answer;
-- **the setup**, as run ids from `workspace/store/`, so every number can be traced back to the runs that made it;
-- **the results**: small tables and plots exported from the store (CSV, PNG), kept next to the write-up;
-- **the verdict**, honest, including "it didn't work, and here is what we try next".
+## The map
 
-Raw runs, weights and frame caches stay in `workspace/` (heavy, gitignored). Only the conclusions and the small files that support them live here, in git.
+The tree is the capability map (D-50). Branches are the data model's record types; a leaf exists only when a scenario, a measurement or an idea names it. **Status:** ✅ solid · 🟡 thin (one concept, small margin, or one dataset) · ❌ measured and failed · ❔ unknown. *(syn)* means measured only on synthetic footage.
+
+```mermaid
+mindmap
+  root((Rin: raw video to small models))
+    Spatial, one frame
+      New object ✅ syn
+      Modifier on a person
+        Hard hat 🟡 syn
+        Vest ❌ teacher, waits on a VLM
+      Rare at 1% 🟡 syn
+      COCO class, stock already good ✅ real, no gain
+      COCO class, odd domain e.g. thermal ❔ M7
+      Dense and counting ❔
+      Precise masks ❔
+    Identity over time
+      Tracks as the unit of checking ❔ idea
+      Tracker tuned for edge ❔ idea
+    Actions
+      VLM window labels ❔ idea
+      Action head on DINOv3 ❔ idea
+    Scenes and search
+      Frame text search ❌ for small objects
+      Scene-level concepts ❔
+    The loop
+      Before the teacher
+        Dedupe ✅
+        Shortlist from frame vectors ❌
+        Idle hours dropped ❔ M7
+      After the teacher
+        Teacher saw it, cameras in turns ✅ syn
+        Embedding rankers ❌
+      Check
+        SAM3 first, a person corrects ✅ real
+        Review by group 🟡 syn
+      Round 2, mining disagreements ❔ never run
+      Real footage end to end ❔ only people on MEVA
+```
+
+## Findings by branch
+
+### Spatial: does a student learn a concept from the teacher alone?
+
+| Finding | Status | Evidence |
+|---|---|---|
+| **On a class stock already detects well, distillation gains nothing worth measuring.** Person in the MEVA gym: stock 0.629 mAP50-95; students on SAM3's labels reach at most 0.661, mostly on small people, and add boxes on empty frames | ✅ real | [m4_first_curve](m4_first_curve/README.md) |
+| **A concept COCO lacks is learned from the teacher's unchecked labels.** Forklift: stock 0.36 AP50, SAM3 0.89, students 0.81 from 500 random frames, 0.905 from 250 selected. Transporter: stock blind, students pass with a low-confidence teacher (gate 0.3) | ✅ syn | [m5_stock_teacher](m5_stock_teacher/README.md), [m5_curve](m5_curve/README.md), [m6_stock_teacher](m6_stock_teacher/README.md), [m6_curve](m6_curve/README.md) |
+| **A modifier is learned easily.** Hard hat: 25 random frames lift stock's 0.46 to 0.77 AP50; every other person is a free negative | ✅ syn | [m6_hat_curve](m6_hat_curve/README.md) |
+| **A modifier's teacher depends on the modifier.** Hard hat: SAM3 "hard hat" + a placement rule passes (0.88/0.88). Vest: SAM3 + rule 0.79/0.75 and a concept head fail; a VLM is untried | 🟡 syn | [m6_ppe_teacher](m6_ppe_teacher/README.md) |
+| **At 1% rarity the teacher's errors dominate the picks**: its false alarms don't thin out with the concept | 🟡 syn, one concept, rarity made by thinning | [m6_curve 4d](m6_curve/README.md#4d-the-rarity-arm) |
+
+### The loop: before the teacher (the teacher's cost)
+
+| Finding | Status | Evidence |
+|---|---|---|
+| **Cheap filters remove almost nothing on busy footage**: no blurred or badly exposed frames; motion ≥ 0.002 keeps 98% of a busy hour | ✅ real (MEVA) | [m2_filters_dedupe](m2_filters_dedupe/README.md) |
+| **Whole-frame vectors on a fixed camera mostly encode the camera**: two random frames of one camera sit at cosine 0.95 | ✅ real | [m2_filters_dedupe](m2_filters_dedupe/README.md) |
+| **Dedupe at 0.99 removes copies, not a budget**: keeps 80% of M5's pool, 93–99% of busy synthetic scenes, 28–40% of quiet ones | ✅ | [m2_filters_dedupe](m2_filters_dedupe/README.md), [m5_pool](m5_pool/README.md) |
+| **A shortlist from frame vectors fails**: the best kept 64% of SAM3's Transporter frames in val's top 25%, not the 90% needed; a frame's mean vector dilutes a small object | ❌ syn | [m6_shortlist](m6_shortlist/README.md) |
+| **What idle hours cost, and what dropping them saves** | ❔ M7 (D-46) | [m7_datasets](m7_datasets/README.md) |
+
+### The loop: after the teacher (which frames a person checks and a student trains on)
+
+| Finding | Status | Evidence |
+|---|---|---|
+| **Frames where the teacher saw the concept, cameras in turns, beat random.** Forklift: 100 such frames beat random's 500. Transporter: 100 beat 500. Hard hat: 250 beat 500 by +0.019 [+0.004, +0.037]. Skipping empty frames carries most of it; turns add the rest | ✅ syn, three concepts | [m5_curve](m5_curve/README.md#what-it-shows), [m6_curve](m6_curve/README.md), [m6_hat_curve](m6_hat_curve/README.md) |
+| **The win is per frame, not per box**: per box the picks lie close to random, so in a person's checking time the saving is smaller than "a fifth of the frames" | ✅ syn | [m5_curve](m5_curve/README.md#what-it-shows) |
+| **Rankers on embeddings lose or tie**: kcenter, k-means, centred vectors (M5), per-box variety in equal shares (M6) | ❌ syn | [m5_curve](m5_curve/README.md), [m6_curve 4c](m6_curve/README.md#4c-varied-objects-per-box) |
+| **Motion as a ranker after the teacher fails**: it ranks whatever moves most, not the concept | ❌ syn | [m5_curve](m5_curve/README.md) |
+| **On a two-scene pool, kcenter and k-means reach the small scene above random's rate** (selection properties, before any curve) | ✅ real | [m4_selection](m4_selection/README.md) |
+
+### The loop: checking (turning the teacher's output into trusted labels)
+
+| Finding | Status | Evidence |
+|---|---|---|
+| **SAM3 first, a person correcting, beats either alone.** SAM3 at 0.5 finds 94% of the people a person boxes blind; the blind person misses about a tenth. Checking means deleting about 1 box in 10–20 | ✅ real | [m3_pilot](m3_pilot/README.md) |
+| **SAM3's errors on real footage are objects, not people**: bags and coats on the bleachers, on the same spot all window; flags for suspects make a person catch them | ✅ real | [m3_checked_test_set](m3_checked_test_set/README.md) |
+| **The training gate is set per concept at the precision knee**: 0.5 for people and forklifts, 0.3 for the Transporter | ✅ | [m4_training_labels](m4_training_labels/README.md), [m6_stock_teacher](m6_stock_teacher/README.md) |
+| **Rejecting the teacher's boxes by group fixes rarity**: 125 boxes shown removed 99% of SAM3's errors at 1% and won back most of the loss; the free same-spot rule does much of it too | 🟡 syn; never compared with cheaper baselines (audit 2026-12-04 §1.3) | [m6_curve 4e](m6_curve/README.md) |
+| **A check where "no tag" means "no" leaves misses that look like answers**: 16 of 56 workers were tagged both ways; a per-worker recheck fixed it, and the hard hat's verdict moved with it | ✅ | [m6_hat_test](m6_hat_test/README.md) |
+
+### The student's recipe
+
+| Finding | Status | Evidence |
+|---|---|---|
+| **Small budgets need repeats to train fully** (25 frames 0.23 → 0.53 AP50) | ✅ syn | [m5_recipe](m5_recipe/README.md) |
+| **More optimizer steps made person students worse** | ✅ real | [m4_first_curve](m4_first_curve/README.md) |
+| **Without the bias warm-up, a sparse set's score is the training seed's luck** (0.10–0.44 AP50 on the same frames) | ✅ syn | [m6_curve 4a](m6_curve/README.md#4a-the-seed-check) |
+| **Holds for one student, yolo26s** (larger sizes and RF-DETR parked) | — | [parked debt](../notes/milestones/README.md#parked-debt) |
+
+### Footage
+
+| Finding | Status | Evidence |
+|---|---|---|
+| **Public datasets ship frames someone already selected**; no open, real, long footage exists for industrial scenes; real long footage is published in nature, farming and thermal imaging | ✅ two searches | [m5_datasets](m5_datasets/README.md), [m7_datasets](m7_datasets/README.md) |
+| **MEVA holds rare states only as activities** (rates measured), useful for actions later | ✅ real | [m5_candidates](m5_candidates/README.md) |
 
 ## Write-ups
+
+The lab notebook, by milestone.
 
 | Write-up | Question |
 |---|---|
 | [m2_filters_dedupe](m2_filters_dedupe/README.md) | What do cheap filters and DINOv3 de-duplication leave of the pool? |
 | [m3_sam3_test_day](m3_sam3_test_day/README.md) | What does SAM3 find on the test footage, and what does it cost? |
-| [m3_checked_test_set](m3_checked_test_set/README.md) | What did a person change to make the test set true, and how reliable is it? |
 | [m3_pilot](m3_pilot/README.md) | How good is SAM3 against a person's own blind boxes? |
+| [m3_checked_test_set](m3_checked_test_set/README.md) | What did a person change to make the test set true, and how reliable is it? |
 | [m4_training_labels](m4_training_labels/README.md) | Which of SAM3's boxes should train the student? |
 | [m4_selection](m4_selection/README.md) | What do the three selection methods pick from the pool? |
 | [m4_first_curve](m4_first_curve/README.md) | Does a student learn from SAM3's unchecked labels, and does it improve with more frames? |
@@ -30,7 +125,8 @@ Raw runs, weights and frame caches stay in `workspace/` (heavy, gitignored). Onl
 | [m6_transporter_test](m6_transporter_test/README.md) | A person-checked test set for the Transporter on W015 |
 | [m6_stock_teacher](m6_stock_teacher/README.md) | Is stock blind to the Transporter, and can SAM3 teach it, with which prompt? |
 | [m6_shortlist](m6_shortlist/README.md) | Can a ranking from frame vectors spare SAM3 most of the pool before it runs? |
-| [m6_curve](m6_curve/README.md) | On the Transporter: how much is training luck, does selecting from SAM3's labels still win, do varied objects or rarity change it, and does reviewing the teacher's boxes by group fix rarity? |
-| [m6_ppe_teacher](m6_ppe_teacher/README.md) | Which teacher tells per person box whether they wear a vest or a hard hat: SAM3 with a rule, a concept head on box vectors, or a VLM? |
-| [m6_hat_test](m6_hat_test/README.md) | The hard-hat test on W020: is stock's person box a poor hard-hat detector, and does SAM3 with a rule teach it? |
-| [m6_hat_curve](m6_hat_curve/README.md) | The hard-hat curve: students close stock's gap; selection at 250 beats random's 500 narrowly (D-17 passes), once each hat went to one person |
+| [m6_curve](m6_curve/README.md) | On the Transporter: training luck, selection from SAM3's labels, varied objects, rarity, review by group |
+| [m6_ppe_teacher](m6_ppe_teacher/README.md) | Which teacher tells per person box whether they wear a vest or a hard hat? |
+| [m6_hat_test](m6_hat_test/README.md) | The hard-hat test on W020: stock's gap and the teacher |
+| [m6_hat_curve](m6_hat_curve/README.md) | The hard-hat curve: distillation and selection on a modifier |
+| [m7_datasets](m7_datasets/README.md) | Which public footage is real, long, fixed-camera and open, for a scenario Rin can run end to end? |

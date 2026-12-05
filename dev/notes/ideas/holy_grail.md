@@ -2,23 +2,9 @@
 
 > Status: **adopted as the first goal** (D-04, D-17). This file holds the idea; the plan is in [../milestones/README.md](../milestones/README.md).
 
-## Where it stands (after M5's curve, 2026-11-30)
+## Where it stands
 
-The loop splits into three questions (D-44); M5 answered the first:
-
-```mermaid
-flowchart LR
-    Q1["Before the teacher:<br/>what does SAM3 label?<br/>(SAM3's cost)"] --> T["SAM3<br/>labels"] --> Q2["After the teacher:<br/>which labelled frames does a<br/>person check, the student train on?"] --> Q3["Can the student<br/>learn from SAM3?"]
-    style Q3 fill:#bbf7d0,color:#000
-    style Q2 fill:#fde68a,color:#000
-    style Q1 fill:#fde68a,color:#000
-```
-
-| Question | Status | Where |
-|---|---|---|
-| Can a student learn a concept COCO lacks from SAM3 alone? | **Yes** on forklifts (synthetic): stock 0.36 AP50, SAM3 0.89; students 0.81 from random frames, 0.905 from 250 frames SAM3 saw a forklift on | [m5_curve](../../research/m5_curve/README.md) |
-| After the teacher: which frames? | Frames SAM3 saw a forklift on, cameras in turns: beat random's 500-frame score with a fifth of the frames (per frame; per box close to random). M6 repeated it on the Transporter: 100 such frames beat 500 random. Whole-frame DINOv3 selection failed, raw and centred; per-box groups in equal shares lost to turns (M6). On a pool thinned to 1% Transporter frames, the teacher's errors dominated the picks; a person rejecting its boxes by group (125 shown per pool) won most of the loss back (M6) | [m5_curve](../../research/m5_curve/README.md#verdict), [m6_curve](../../research/m6_curve/README.md) |
-| Before the teacher: how to cut SAM3's cost? | Dedupe keeps 80% (it removes copies, not a budget). A shortlist from frame vectors failed: the best kept 64% of SAM3's frames in the top 25% (M6) | [embedding_uses](embedding_uses.md), [m6_shortlist](../../research/m6_shortlist/README.md) |
+What is known, and how solid it is, lives in the [research findings](../../research/README.md); this file holds the idea. After M6 (D-49): the selection that wins is simple (frames where the teacher saw the concept, cameras in turns), and the hard part is the teacher's errors and the cost of removing them. Round 2 (step 10) has never run, and only people on MEVA have been trained from real footage.
 
 ## 1. The problem
 

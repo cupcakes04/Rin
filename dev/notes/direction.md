@@ -17,7 +17,7 @@ flowchart LR
     TRN --> EDGE["Deploy<br/>edge / GPU"]
 ```
 
-The hard, unsolved part is **Select**: choosing *which* frames of an endless stream to label, and proving the choice helped. That is the **holy grail** and the first goal ([ideas/holy_grail.md](ideas/holy_grail.md)).
+The unsolved part is the loop as a whole: choosing *which* frames of an endless stream to label, getting labels a person can trust from them, and proving the choice helped. That is the **holy grail** and the first goal ([ideas/holy_grail.md](ideas/holy_grail.md)). M1–M6 showed where its weight sits (D-49): the selection that wins is simple, and the hard part is **Label → Check**, turning the teacher's errors into trusted labels for the least human effort.
 
 Rin is a **proof of concept that must still be built properly**: one user, one machine, one 16 GB GPU. It grows into a toolkit later. Quality comes from a sound data model, not from infrastructure.
 
@@ -77,12 +77,18 @@ The names come from v1; the meaning is new. In v1 the Master was a mutable catal
 
 ```mermaid
 flowchart LR
-    G["1 · Holy grail<br/>spatial: a concept stock lacks<br/>(M5: forklift)"] --> A["2 · Actions<br/>VLM windows → DINOv3 head"]
-    G --> T["3 · Tracking<br/>BoxMOT tuned for edge"]
-    A --> AN["4 · Analysis + search"]
-    T --> AN
-    AN --> R["5 · Robotics hand-off<br/>timestamped 2D per camera"]
+    G["1 · Holy grail, single round<br/>spatial, synthetic (M5–M6)<br/>done"] --> RL["2 · The loop on real footage<br/>one scenario end to end,<br/>then round 2"]
+    RL --> MAP{"Capability map (D-50):<br/>the scenario pulls<br/>the next leaf"}
+    MAP --> T["Tracks<br/>first as the unit of checking"]
+    MAP --> V["VLM<br/>judge · modifiers · actions"]
+    MAP --> D["Dense · masks · …"]
+    T & V & D --> AN["Analysis + search"]
+    AN --> R["Robotics hand-off<br/>timestamped 2D per camera"]
+    style G fill:#bbf7d0,color:#000
+    style RL fill:#fde68a,color:#000
 ```
+
+After the single-round spatial work, the order is no longer a fixed list. One concrete scenario on real footage pulls which leaves of the [capability map](../research/README.md#the-map) get work next (D-50), and a servant is built when a job pulls it (D-51). Tracks and a VLM come in early, because they serve checking (D-49), not as separate columns after the holy grail.
 
 Ideas for each: [vlm_window_actions](ideas/vlm_window_actions.md) · [tracker_tuning](ideas/tracker_tuning.md) · [search](ideas/search.md) · [actors](ideas/actors.md).
 
