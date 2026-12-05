@@ -1,6 +1,6 @@
 # Where distillation pays: the student's gap, not the scene
 
-**Status:** adopted (D-17, the user's yes 2026-11-27; widened to modifiers, gap over rarity, 2026-11-28). M5 proved it on forklifts ([m5_curve](../../research/m5_curve/README.md#verdict)); M6 carries it to new concepts ([M6.md](../milestones/M6.md)). Rarity first, crowds after as their own step ([crowd_labelling](crowd_labelling.md)): one loop, two parts of it.
+**Status:** adopted (D-17, the user's yes 2026-11-27; widened to modifiers, gap over rarity, 2026-11-28). M5 proved it on forklifts ([m5_curve](../../research/m5_curve/README.md#verdict)); M6 carried it to new concepts: selection passes on the Transporter ([m6_curve](../../research/m6_curve/README.md#4b-the-main-curve)) and, narrowly, on the hard hat, a modifier on 83% of frames ([m6_hat_curve](../../research/m6_hat_curve/README.md#the-verdict-2026-12-05)). Rarity first, crowds after as their own step ([crowd_labelling](crowd_labelling.md)): one loop, two parts of it.
 
 **The doubt.** Stock yolo26s already detects people in the gym well: 0.629 mAP50-95 and the best mAP50 of any model on the checked test set, while students trained on SAM3's labels gain at most 0.03 ([m4_first_curve](../../research/m4_first_curve/README.md)). Person is COCO's home turf. Tuning on a teacher should pay where the stock student is weak: a specific domain (one particular camera, an odd viewpoint), or a concept COCO doesn't have, which SAM3 can label from a text prompt. So maybe Rin's point isn't to make existing tasks better, but to bring odd, domain-specific tasks up to par.
 
@@ -45,7 +45,7 @@ flowchart LR
 **The idea.** M4's people were many per frame but stock already knew them; M5's forklifts and M6's Transporter are new but about one per frame. A concept that is both new and dense (many per frame, e.g. parts on a conveyor in manufacturing, items on trays in healthcare) would test something neither did.
 
 **What it would test that M5 and M6 don't (agent's view):**
-- **A per-box budget, not per frame.** M5's win was per frame: frames SAM3 saw a forklift on carry more boxes, and per box they were close to random. When every frame holds many objects, "frames with the object" stops being an edge, so a selection has to win by *which* objects. That is the question of per-box vectors ([M6](../milestones/M6.md) step 4c), so dense data is where they should pay most.
+- **A per-box budget, not per frame.** M5's win was per frame: frames SAM3 saw a forklift on carry more boxes, and per box they were close to random. When every frame holds many objects, "frames with the object" stops being an edge, so a selection has to win by *which* objects. That is the question of per-box vectors (M6's 4c, [m6_curve](../../research/m6_curve/README.md#4c-varied-objects-per-box): they lost on the Transporter, a sparse object), so dense data is where they should pay most.
 - **Counting as a score**, beside AP: the count error per frame.
 - **The labelling cost comes back:** 50 boxes per frame to check is M3's crowd pain ([crowd_labelling](crowd_labelling.md)), so the person's time, not the frame count, is the budget, and review by exception ([review_by_exception](review_by_exception.md)) becomes part of the test.
 - **The teacher's risk:** SAM3 on many small, touching, look-alike objects may merge or miss them; measured on a few frames before anything is built.
@@ -56,4 +56,4 @@ flowchart LR
 
 **Agreed (the user's yes, 2026-12-03):** the user asked whether to flag this for M7 and find the data. Not inside M7: D-46 makes M7 a no-student cost table on long idle footage, and a dense new concept would add a second change plus students. Instead, the desk search for dense data runs during M7, as M7's footage search ran during M6, and the dense concept becomes a candidate for the milestone after M7, chosen when M7 closes. The question it answers changes: not per-box variety (4c showed that needs a fair share rule first), but whether selection still wins when every frame is crowded, with a count error beside AP.
 
-**Next concepts on Smart Spaces, after M5** (the user, 2026-11-29): a milestone of their own, planned as [M6](../milestones/M6.md) (D-45).
+**Next concepts on Smart Spaces, after M5** (the user, 2026-11-29): a milestone of their own, run as M6 (D-45).

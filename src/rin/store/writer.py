@@ -117,13 +117,16 @@ class RunWriter:
         checkpoint: str | None = None,
         checkpoint_sha256: str | None = None,
         who: str | None = None,
+        on_saved: Callable[[], None] | None = None,
     ) -> None:
         """who: the person behind the run. Left out, it is the login user, which is right for
         any step the user starts; a step carrying someone else's work (their clicks, their
-        drawn boxes) passes that person."""
+        drawn boxes) passes that person. on_saved: called once the run is in runs/ (Master
+        uses it to rebuild its views on the next query)."""
         if who is not None and (not isinstance(who, str) or not who.strip()):
             raise ValueError(f"who must be a non-empty string, got {who!r}")
         self.layout = layout
+        self.on_saved = on_saved
         self.started_at = datetime.now()
         code, self.src_diff = code_version()
         self.run_id = new_run_id(step, self.started_at)
@@ -196,3 +199,5 @@ class RunWriter:
         _fsync(self.tmp_dir)
         os.rename(self.tmp_dir, self.layout.run_dir(self.run_id))
         _fsync(self.layout.runs)
+        if self.on_saved is not None:
+            self.on_saved()

@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 
-from rin.servants.frame_cache import cached_frames
+from rin.servants.frame_cache import cache_frames, cached_frames
 from rin.servants.launch import run_job
 from rin.master import Master
 from rin.run import Run
@@ -147,7 +147,7 @@ def embed_boxes(
         by_frame: dict[tuple[str, int], list] = {}
         for media_id, idx, inst, *corners in boxes:
             by_frame.setdefault((media_id, idx), []).append((inst, corners))
-        images = [((a, b), p) for a, b, p in cached_frames(m, frames) if (a, b) in by_frame]
+        images = [((a, b), p) for a, b, p in cache_frames(m, list(by_frame))]  # only frames holding a box
         order = [(k, inst) for k, _ in images for inst, _ in by_frame[k]]  # the job's row order
         spec = {"model": model, "revision": revision, "size": list(size), "what": ["box_pooled"],
                 "batch_size": batch_size, "margin": margin, "grid": POOL_GRID,

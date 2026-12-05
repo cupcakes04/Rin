@@ -251,7 +251,7 @@ base = {s: curate.select(m, cands, None, method="random", n_max=max(budgets), se
 - **Why:** ranked lists make the budgets nested (the 50-frame set holds the 25-frame set), so the curve is smoother and SAM3's work is shared. Reading SAM3's labels skips the empty frames: in M5, three in four candidates held no forklift, and every method that ignored the labels spent most of its budget on them.
 - **Without it:** each budget would be a separate selection, and the curve would jump between unrelated sets of frames.
 - **Turns:** in M5, the same forklift frames without turns (`scope="pool"`) scored 0.03–0.09 lower at every budget, all of it in the warehouse the pool holds least of. Turns give each camera its share, whatever its count of frames.
-- **Watch:** turns give every stream with a positive frame an equal share, including cameras where SAM3's only boxes are false positives (M5: 1% of the frames took a fifth of the picks). M6 gates streams before turns ([M6](milestones/M6.md)).
+- **Watch:** turns give every stream with a positive frame an equal share, including cameras where SAM3's only boxes are false positives (M5: 1% of the frames took a fifth of the picks). M6 left streams ungated; on a fixed camera, `human.suspects`' same-spot rule on the teacher's positive frames caught 93% of such false positives at 1% rarity, but on the full pool it also flagged 1% of the real boxes, where a real object paused: its flags go to a person, one thumbnail per spot, not straight to a drop ([m6_curve](../research/m6_curve/README.md#4e-review-by-group-at-1)).
 
 ### C3 · Train and evaluate every point on the curve
 

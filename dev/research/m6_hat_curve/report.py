@@ -18,10 +18,10 @@ import numpy as np
 from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 
-from curve import HAT_GATE, OUT, POOL, TEST_TRUTH, hardhat_boxes, labels, m, selection
+from curve import HAT_GATE, OUT, POOL, RULE, TEST_TRUTH, hardhat_boxes, labels, m, selection
 
-STOCK_EVAL = "20261204-020538-evaluate.coco-089f"    # stock yolo26s person boxes as hardhat (m6_hat_test, 6b)
-TEACHER_EVAL = "20261204-020539-evaluate.coco-ff06"  # SAM3 + rule on the test (6b; an upper bound)
+STOCK_EVAL = "20261204-175943-evaluate.coco-e345"    # stock yolo26s person boxes as hardhat (m6_hat_test, 6b)
+TEACHER_EVAL = "20261204-175944-evaluate.coco-d924"  # SAM3 + rule on the test (6b; an upper bound)
 RESAMPLES = 2000
 NAMES = {"random_turns": "random in turns", "hat_turns": "teacher's hard-hat frames in turns",
          "stock": "stock yolo26s (person as hardhat)", "teacher": "teacher (SAM3 + rule)"}
@@ -32,7 +32,7 @@ for line in (OUT / "results.jsonl").read_text().splitlines():
     latest[(r["train"], r["n"])] = r
 runs = defaultdict(list)  # (selection, n) -> students, seeds 0-2
 for r in latest.values():
-    if r["m6"] == "step6d":
+    if r["m6"] == "step6d" and r.get("rule") == RULE:
         runs[(r["selection"], r["n"])].append(r)
 for k, rs in runs.items():
     rs.sort(key=lambda r: r["seed"])
@@ -64,7 +64,7 @@ EMPTY = (np.zeros(0), np.zeros(0, bool), np.zeros(0, bool))
 
 
 def per_frame(evaluation: str | None) -> dict:
-    """{image id: (scores, matched at IoU 0.5, ignored, real truth boxes)}; None: a student with no box on the test."""
+    """{image id: (scores, matched at IoU 0.5, ignored, real truth boxes)}; None: no evaluation (a student with no box)."""
     n_gt = {i: int(sum(not a.get("iscrowd", 0) for a in truth_coco.imgToAnns[i])) for i in image_ids}
     if evaluation is None:
         return {i: (*EMPTY, n_gt[i]) for i in image_ids}
@@ -79,6 +79,8 @@ def per_frame(evaluation: str | None) -> dict:
         w, h = im["width"], im["height"]
         dets.append({"image_id": im["id"], "category_id": cat[rename.get(cls, cls)], "score": score,
                      "bbox": [x0 * w, y0 * h, (x1 - x0) * w, (y1 - y0) * h]})
+    if not dets:  # a student with no box on the test (pycocotools' loadRes fails on an empty list)
+        return {i: (*EMPTY, n_gt[i]) for i in image_ids}
     with contextlib.redirect_stdout(io.StringIO()):
         e = COCOeval(truth_coco, truth_coco.loadRes(dets), "bbox")
         e.params.maxDets = [1, 10, 100]

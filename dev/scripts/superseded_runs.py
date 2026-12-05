@@ -4,12 +4,14 @@
     uv run python dev/scripts/superseded_runs.py --delete   # after the user's yes
 
 A run is kept when the current notes, write-ups, scripts or docs cite it (full id, or a 4-character
-suffix no other run shares), when it carries a tag in KEEP_TAGS, when it is a person's work or an
+suffix no other run shares), when it carries a milestone tag (a key `m1`, `m2`, ...: research
+scripts tag the runs they find by tag, e.g. {"m6": "step4b"}), when it is a person's work or an
 ingest, when a kept run depends on it, or when it is a prediction or score of a kept model (the
 numbers write-ups report). Audit reports don't count: they are read once, at triage. Everything
 else is listed, and deleted children before parents.
 
-A script that finds its runs by tag instead of by id adds that tag to KEEP_TAGS, in the same change.
+A milestone tag pins a run without any list to keep up to date (a hand-kept list missed M6's 138
+students, audit 2026-12-04 §2.1). To let a tagged run go, delete it by hand with `m.delete`.
 """
 import json
 import re
@@ -17,11 +19,7 @@ import sys
 from pathlib import Path
 from rin import Master
 
-# Runs a script finds by tag, their ids written nowhere (audit 2026-11-30 §2.1).
-KEEP_TAGS = [
-    ("m5", "step2"),  # m5_curve/report.py: stock's and SAM3's scores per scene
-    ("m5", "step5"),  # m5_curve/curve.py and report.py: the curve's 135 students
-]
+MILESTONE_TAG = re.compile(r"^m\d+$")
 
 m = Master("workspace/store")
 rows = m.sql("SELECT run_id, step, inputs, tags FROM runs").fetchall()
@@ -34,7 +32,7 @@ for root in ("dev/notes", "dev/research", "dev/scripts", "docs"):
 text += Path("CLAUDE.md").read_text()
 tokens = set(re.findall(r"\b[0-9a-f]{4}\b", text))
 pinned = {r for r in runs if r in text or (r[-4:] in tokens and len([x for x in runs if x[-4:] == r[-4:]]) == 1)}
-pinned |= {r for r, _, _, tags in rows if any(json.loads(tags or "{}").get(k) == v for k, v in KEEP_TAGS)}
+pinned |= {r for r, _, _, tags in rows if any(MILESTONE_TAG.match(k) for k in json.loads(tags or "{}"))}
 pinned |= {r for r, (step, _) in runs.items() if step.startswith("human.") or step == "core.ingest"}
 keep, todo = set(), list(pinned)
 while todo:

@@ -1,4 +1,4 @@
-"""M6 step 4: the curve on the Transporter (M6.md). One subcommand per part, each resumable:
+"""M6 step 4: the curve on the Transporter (D-45). One subcommand per part, each resumable:
 a run with the same step, inputs and config (or tags) is reused.
 
     uv run python dev/research/m6_curve/curve.py seeds    # 4a: training seeds x warmup_bias_lr, selections fixed
@@ -104,13 +104,8 @@ def student(picks, n: int, *, train_seed: int, warmup_bias_lr: float, val_set, f
                lambda: yolo.train(m, exp, model=YOLO, seed=train_seed, warmup_bias_lr=warmup_bias_lr, tags=tags, **RECIPE))
     preds = reuse(existing("yolo.predict", [st.id, frames.id], imgsz=RECIPE["imgsz"], max_det=100, conf=0.001),
                   lambda: yolo.predict(m, st, frames, imgsz=RECIPE["imgsz"], classes=["transporter"], tags=tags))
-    on_truth = m.sql("""SELECT count(*) FROM instances i JOIN media d USING (media_id)
-                        WHERE i.run_id = ? AND d.site LIKE '%Warehouse_015'""", [preds.id]).fetchall()[0][0]
-    if on_truth:
-        ev = reuse(existing("evaluate.coco", [preds.id, TRUTH.id]), lambda: evaluate.coco(m, preds, TRUTH, tags=tags))
-        scores = dict(m.sql("SELECT name, value FROM metrics WHERE run_id = ?", [ev.id]).fetchall())
-    else:  # no box at all on the test: evaluate.coco refuses, the score is 0
-        ev, scores = None, {"mAP50": 0.0, "mAP50-95": 0.0}
+    ev = reuse(existing("evaluate.coco", [preds.id, TRUTH.id]), lambda: evaluate.coco(m, preds, TRUTH, tags=tags))
+    scores = dict(m.sql("SELECT name, value FROM metrics WHERE run_id = ?", [ev.id]).fetchall())
     w020 = m.sql("""SELECT count(*) FROM frame_sets s JOIN media d USING (media_id)
                     WHERE s.run_id = ? AND d.site LIKE '%Warehouse_020'""", [M5_TEST.id]).fetchall()[0][0]
     fp = m.sql("""SELECT count(*) FROM instances i JOIN media d USING (media_id)
@@ -118,7 +113,7 @@ def student(picks, n: int, *, train_seed: int, warmup_bias_lr: float, val_set, f
     results = (m.layout.run_dir(st.id) / "files" / "results.csv").read_text().splitlines()
     header = [h.strip() for h in results[0].split(",")]
     ep1_cls = float(results[1].split(",")[header.index("train/cls_loss")])
-    out = {**tags, "boxes": len(ds.boxes), "export": exp.id, "train": st.id, "eval": ev.id if ev is not None else None,
+    out = {**tags, "boxes": len(ds.boxes), "export": exp.id, "train": st.id, "eval": ev.id,
            "AP50": round(scores["mAP50"], 4), "mAP": round(scores["mAP50-95"], 4),
            "fp_W020": round(fp / w020, 3), "ep1_cls": round(ep1_cls, 2)}
     print("RESULT", json.dumps(out), f"[{(time.time() - started) / 60:.1f} min]", flush=True)

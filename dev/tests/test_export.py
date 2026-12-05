@@ -238,3 +238,14 @@ def test_mix_refuses_an_empty_set_and_frames_outside_the_pool(m: Master, setup: 
         other = m.run(w.run_id)
         with pytest.raises(ValueError, match="holds no frame" if name == "empty" else "only pool frames"):
             curate.mix(m, [a, other], shares=[0.5, 0.5])
+
+
+def test_a_label_run_reading_two_frame_sets_must_say_which_it_labelled(m: Master, setup: dict[str, Run]) -> None:
+    """Audit 2026-12-04 §2.4: a rule over a teacher's boxes on part of the pool, that also read the whole pool,
+    would otherwise pass as having labelled the whole pool."""
+    pool = setup["pool"]
+    part = curate.random(m, pool, n=len(pool) // 2, seed=0)
+    with m.writer(step="research.rule", config={}, inputs=[part.id, pool.id]) as w:
+        w.write("instances", setup["labels"].table("instances").to_arrow_table())
+    with pytest.raises(ValueError, match="no frame set of its own and has 2"):
+        curate.with_labels(m, pool, m.run(w.run_id), where="score >= 0.5")

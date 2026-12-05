@@ -54,6 +54,9 @@ def main(spec_file: Path) -> None:
     model = AutoModel.from_pretrained(spec["model"], dtype=torch.float32, attn_implementation="sdpa", **pinned)
     model = model.cuda().eval()
     registers = model.config.num_register_tokens
+    patch = model.config.patch_size
+    if height % patch or width % patch:
+        raise SystemExit(f"size {width}x{height} isn't a multiple of the model's patch size {patch}")
     n = len(paths)
     boxes = spec.get("boxes")
     if boxes is not None and (what != ["box_pooled"] or len(boxes) != n):
@@ -89,7 +92,7 @@ def main(spec_file: Path) -> None:
                 raise RuntimeError(f"Non-finite DINOv3 output in the batch starting at image {s}")
             # tokens: [CLS, `registers` register tokens, patch tokens...]
             if boxes is not None:
-                grid = tokens[:, 1 + registers :].reshape(len(pixels), height // 16, width // 16, -1).permute(0, 3, 1, 2)
+                grid = tokens[:, 1 + registers :].reshape(len(pixels), height // patch, width // patch, -1).permute(0, 3, 1, 2)
                 for j in range(len(pixels)):
                     pooled = pool_boxes(grid[j], boxes[s + j], spec["margin"], spec["grid"])
                     vectors[first_row[s + j] : first_row[s + j + 1]] = pooled.to(torch.float16).cpu().numpy()

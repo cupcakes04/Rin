@@ -131,22 +131,23 @@ def select(
                 picks = [int(p) for p in rng.permutation(len(members))[:n]]
             else:
                 x = vectors[[rows[i][2] for i in members]].astype(np.float64)
-                if method == "kcenter":
-                    picks = _kcenter(x, n, rng)
+                if method == "kcenter":  # per box: stop once n_max distinct frames are picked
+                    keys = [rows[i][:2] for i in members] if per_box else None
+                    picks = _kcenter(x, min(n_max, len(members)), rng, keys)
                 else:
                     if clusters > len(members):
                         raise ValueError(f"{stream} has {len(members)} frames, fewer than clusters={clusters}")
                     picks = _stratified(_kmeans(x, clusters, rng), n, rng)
-            ranked.append([members[p] for p in picks])
-        order = _in_turns(ranked)
-        if per_box:  # a frame's first picked box places it
-            first, seen = [], set()
-            for i in order:
-                if rows[i][:2] not in seen:
-                    seen.add(rows[i][:2])
-                    first.append(i)
-            order = first
-        order = order[:n_max]
+            order = [members[p] for p in picks]
+            if per_box:  # a frame's first picked box places it, inside its stream, before streams take turns
+                first, seen = [], set()
+                for i in order:
+                    if rows[i][:2] not in seen:
+                        seen.add(rows[i][:2])
+                        first.append(i)
+                order = first[:n_max]
+            ranked.append(order)
+        order = _in_turns(ranked)[:n_max]
 
         w.write("frame_sets", pa.table({
             "media_id": [rows[i][0] for i in order],
@@ -156,16 +157,20 @@ def select(
     return m.run(w.run_id)
 
 
-def _kcenter(x: np.ndarray, n: int, rng: np.random.Generator) -> list[int]:
+def _kcenter(x: np.ndarray, n: int, rng: np.random.Generator, keys: list | None = None) -> list[int]:
     """Farthest-point order of the rows of x: a random first row, then each time the row
-    farthest (Euclidean) from all rows picked so far. Ties go to the lowest index."""
+    farthest (Euclidean) from all rows picked so far. Ties go to the lowest index.
+    n counts picked rows; with `keys` (one per row, e.g. a box's frame), distinct keys picked."""
     first = int(rng.integers(len(x)))
     picks = [first]
+    seen = {keys[first]} if keys is not None else None
     nearest = np.linalg.norm(x - x[first], axis=1)  # distance to the closest pick so far
     nearest[first] = -1  # never picked twice, even among identical vectors (all distances 0)
-    while len(picks) < n:
+    while (len(seen) if keys is not None else len(picks)) < n and len(picks) < len(x):
         nxt = int(nearest.argmax())
         picks.append(nxt)
+        if keys is not None:
+            seen.add(keys[nxt])
         nearest = np.minimum(nearest, np.linalg.norm(x - x[nxt], axis=1))
         nearest[picks] = -1
     return picks

@@ -208,6 +208,23 @@ def test_box_vectors_rank_boxes_and_place_a_frame_at_its_first_box(m: Master, fr
     assert _picks(m, short) == _picks(m, full)[:5]  # the budget counts frames, not boxes
 
 
+def test_box_vectors_keep_streams_in_turns(m: Master, frames: Run) -> None:
+    """Audit 2026-12-04 §2.2: camera A's frame 0 holds 4 far-apart boxes. Frames are de-duplicated inside each
+    camera before the cameras take turns, so A's extra boxes on frame 0 don't cost A its turns."""
+    boxes = {(c, i): [[float(i), 0.0]] for _, i, c in _keys(m, frames)}
+    boxes[("A", 0)] += [[1000.0, 0.0], [-1000.0, 0.0], [0.0, 1000.0]]
+    emb = _box_embedding(m, frames, boxes)
+    for method, kw in (("kcenter", {}), ("random", {}), ("kmeans_stratified", {"clusters": 3})):
+        for seed in range(3):
+            if method == "random":
+                sel = curate.select(m, frames, None, method="random", n_max=6, seed=seed, scope="stream")
+            else:
+                sel = curate.select(m, frames, emb, method=method, n_max=6, seed=seed, kind="box_pooled", scope="stream", **kw)
+            cams = [c for c, _ in _picks(m, sel)]
+            assert sorted(cams) == ["A"] * 3 + ["B"] * 3, (method, seed, cams)
+            assert len(set(_picks(m, sel))) == 6
+
+
 def test_box_vectors_refuse_a_frame_without_a_box(m: Master, frames: Run) -> None:
     boxes = {(c, i): [[float(i), 0.0]] for _, i, c in _keys(m, frames) if (c, i) != ("B", 3)}
     emb = _box_embedding(m, frames, boxes)

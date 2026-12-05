@@ -1,6 +1,8 @@
 # M6 step 4: the curve on the Transporter
 
-**The plan, parts and pass rules:** [M6.md](../../notes/milestones/M6.md), step 4. Every student trains on SAM3 "yellow cart" labels at gate 0.3 (D-47) with D-40's recipe. It picks its best epoch on the new val: 500 frames, 363 SAM3 boxes, `20261202-082032-curate.union-b5e8`, built from 250 W016 frames where SAM3 sees a Transporter plus 250 at random from W006 and W016. It is scored on the checked 600 W015 frames (`20261201-204720-export.coco-ed09`). False alarms are boxes ≥ 0.5 per frame on M5's 176 W020 test frames, which hold no Transporter. One prediction run covers both sets (`20261202-082032-curate.union-1513`, 892 frames).
+**Shared by every part** (each part's rule, set before training, is in its section): every student trains on SAM3 "yellow cart" labels at gate 0.3 (D-47) with D-40's recipe. It picks its best epoch on the new val: 500 frames, 363 SAM3 boxes, `20261202-082032-curate.union-b5e8`, built from 250 W016 frames where SAM3 sees a Transporter plus 250 at random from W006 and W016. It is scored on the checked 600 W015 frames (`20261201-204720-export.coco-ed09`). False alarms are boxes ≥ 0.5 per frame on M5's 176 W020 test frames, which hold no Transporter. One prediction run covers both sets (`20261202-082032-curate.union-1513`, 892 frames).
+
+**What the pool holds** (measured 2026-12-02): SAM3 puts no Transporter box in the pallet-truck warehouse (2026 W000–W004, 58 cameras), so M5's false-positive cameras don't recur. Its false alarms are 4 streams of 2025 W001, W003 and W005 with no Transporter in the dataset: a parked yellow forklift cut off at the frame's edge, boxed on 24–230 frames each, 656 frames, 10% of SAM3's 6,583 Transporter frames (the "parked-forklift streams" below; about 3% of picks under turns, 4 of 124 streams). 1.4 SAM3 boxes per Transporter frame. Neither gate the M5 audit proposed (a count per stream, a box on a neighbouring frame) catches a parked object, so the labels stay as SAM3 gives them, the labels a real user gets; 4d measures what they cost, and the same-spot rule catches them ([4e](#4e-review-by-group-at-1)).
 
 ## 4a: the seed check
 
@@ -75,7 +77,7 @@ AP50 differences, seed means, 2,000 resamples of the 13 W015 test cameras (3 of 
 - **The win is in the frames, not the boxes, as in M5.** Against SAM3 boxes in the picks (right plot) the two curves nearly meet: random's 500 frames hold about 80 boxes and score 0.80; 50 Transporter frames hold about 63 and score 0.82. Selection wins by not spending the budget on empty frames.
 - **Random stays at the mercy of luck while its picks are nearly empty:** at 25–100 frames it holds 1–18 boxes and its seeds span 0.26–0.35 AP50 even at `warmup_bias_lr` 0.1. Transporter frames span at most 0.06.
 - **Students pass their teacher from 25 frames** (0.786 against SAM3's 0.645), and by +0.23 at 100 with the interval above zero. As 4a noted, this dataset's Transporter is one 3D model, which a student learns from few views; real objects vary more.
-- **The parked-forklift errors barely cost:** false alarms on W020 stay at 0.10 per frame or fewer, though about 10% of SAM3's Transporter frames are those errors.
+- **The parked-forklift errors cost a little, on the test scene's own forklifts** (see [the look-alikes on W015](#the-look-alikes-on-w015)): W020's forklifts look different and draw 0.10 false alarms per frame or fewer, but W015 holds two yellow forklifts of the very model SAM3 mistook, and students at 100 frames put 3–19 boxes on them.
 
 ## 4c: varied objects, per box
 
@@ -127,7 +129,7 @@ Box vectors: `20261202-110524-dinov3.embed_boxes-2811`, 9,225 SAM3 boxes (≥ 0.
 - **Half its frames come from the 2026 warehouse, against 15–19% under turns; the test is 2025's W015.** k-means gives the 2026 scenes 8 of 25 groups because they look different, and one box per group per round gives every group an equal share, however few boxes it holds. Variety of look is not coverage of where the student will run. Turns over cameras spread the budget by stream, and 2025 has most of the streams.
 - **More wrong labels:** 19% of its SAM3 boxes match no dataset Transporter, against 11%; the error groups (3 and 4) take their equal share too.
 
-Which of the two costs more isn't measured; neither explains the dip from 100 to 150 frames on its own.
+Which of the two costs more isn't measured. **The wrong labels land on the test:** varied boxes put 36–43 boxes on W015's two yellow forklifts at 100 frames (turns: 3–19), and the dip from 100 to 150 follows them: seeds 1 and 2 drop 0.074 and 0.068 AP50 while their forklift boxes go from 37 to 60 and 36 to 86 ([the look-alikes on W015](#the-look-alikes-on-w015)).
 
 **What it means:** an equal share per group is the wrong rule when groups differ in size, and for a teacher with clustered errors it hands those errors a guaranteed share. A variant worth trying, if varied objects come back: groups inside each stream, or shares in proportion to group size. Neither was run. The box vectors stay: they are what puts the errors into groups a person can reject at once ([review_by_exception](../../notes/ideas/review_by_exception.md)).
 
@@ -220,11 +222,31 @@ So 125 boxes shown removed 99% of the wrong boxes and lost 1–5% of the real on
 **What it shows:**
 - **The teacher's errors were the 1% problem, and a group review fixes them cheaply.** 125 boxes looked at per pool removed about 700 wrong ones.
 - **Seeds 1 and 2 recover fully:** 0.882 and 0.880 at N = 100, against 4b's 0.875 on the full pool. The remaining −0.083 is seed 0, whose pool is left with 92 real boxes in all (86 frames after the review). With the labels clean, what limits it is how few real appearances the pool holds, not selection.
+- **A free rule does nearly as much here** (audit 2026-12-04 §1.3; `look_alikes.py same_spot`). Every wrong box is a parked forklift: same camera, same spot. `human.suspects`' same-spot rule (M3, built for bags on bleachers), run on the frames where SAM3 saw a Transporter, flags 661–662 of the 702–710 wrong boxes (93%) and no real one, with no person and no GPU; the review by group showed 125 boxes per pool, removed 99% and lost 1–5 real ones. Students on the rule's labels weren't trained; the labels differ by about 45 wrong boxes per pool. **On the full pool it isn't free of loss** (the audit's follow-up, 2026-12-05): it flags 955 of 1,499 wrong boxes (64%) and 74 of 7,726 real ones (1%), on 6 streams where a real Transporter paused (3–25 flagged boxes each). So it marks suspects for a person to glance at, one thumbnail per spot, rather than boxes to drop.
+- **So what 4e shows is that removing the teacher's errors fixes 1%, not that grouping is needed.** Grouping earns its cost for errors that move (a look-alike driving around), which a same-spot rule can't catch; none was tested.
 - **Two limits:**
   - the person is simulated by the dataset's boxes, so a real person's time and mistakes are not measured, only the 125 boxes shown;
-  - the errors here are one look-alike (the parked forklift), which groups well. Whether a teacher's mistakes still form their own groups on real footage is the open question in [review by group](../../notes/ideas/review_by_exception.md#check-by-group-not-by-box-the-user-2026-12-02-after-m6-step-4cs-groups).
+  - the errors here are one look-alike (the parked forklift), which groups well and stands still. Whether a teacher's mistakes still form their own groups on real footage is the open question in [review by group](../../notes/ideas/review_by_exception.md#check-by-group-not-by-box-the-user-2026-12-02-after-m6-step-4cs-groups).
+
+## The look-alikes on W015
+
+Measured 2026-12-04 after the outside audit (§1.2; `look_alikes.py forklifts`). W015, the test scene, holds two parked yellow forklifts, the same 3D model SAM3 boxed as a Transporter on the pool's parked-forklift streams; W020, where false alarms were counted so far, holds dark and orange ones. A student's boxes scoring ≥ 0.5 on the 600 checked W015 frames that overlap a dataset forklift at IoU ≥ 0.3:
+
+| Step | Selection | N | AP50, seeds 0, 1, 2 | boxes on W015's forklifts, seeds 0, 1, 2 |
+|---|---|---|---|---|
+| 4b | Transporter frames in turns | 100 | 0.882, 0.890, 0.853 | 19, 15, 3 |
+| 4b | Transporter frames in turns | 150 | 0.911, 0.854, 0.917 | 0, 29, 0 |
+| 4c | varied boxes | 100 | 0.832, 0.844, 0.875 | 43, 37, 36 |
+| 4c | varied boxes | 150 | 0.826, 0.770, 0.807 | 16, 60, 86 |
+| 4d | Transporter frames in turns, 1% pool | 100 | 0.557, 0.768, 0.481 | 97, 126, 208 |
+| 4e | reviewed, 1% pool (seeds 1, 2) | 100 | 0.882, 0.880 | 0, 0 |
+
+- **What students learn from the teacher's errors shows up as false alarms on that same look-alike in the test scene.** It explains 4b's one low seed at 150 (29 boxes), 4c's dip at 150, and 4d's collapse at 1%, where students put 97–208 boxes on the two forklifts; 4e's review removes them all.
+- **The verdicts don't change** (4b passes, 4c fails, 4d mixed, 4e passes); the reasons above are corrected.
+- **Lesson:** false alarms are counted on the test scene's own look-alikes, by class, not only on a scene without the concept.
 
 ## Files
 
+- [look_alikes.py](look_alikes.py): the two checks after the audit, `forklifts` and `same_spot` (CPU).
 - [curve.py](curve.py): `seeds` (4a), `curve` (4b), `boxes`, `clusters` and `variety` (4c), `thin` and `rarity` (4d), `review_groups` and `review` (4e), `report` (4a's table). Resumable: finished runs are reused.
 - [report.py](report.py): 4b to 4e's tables, the camera bootstrap, what the picks hold, [curve.png](curve.png) and [rarity.png](rarity.png) (`uv run --with matplotlib`).

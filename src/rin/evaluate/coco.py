@@ -5,6 +5,8 @@ Metrics (over all classes): mAP50-95, mAP50, mAP75, mAP_small / _medium / _large
 sizes: under 32² px, up to 96² px, above), AR1, AR10, AR100 and AR by size, and fp_per_empty_frame:
 boxes scoring at least 0.5 on frames with no box and no crowd region, per such frame. A size
 with no checked box has no mAP; that row is left out rather than stored as COCO's -1.
+A predictions run with no box on the truth frames scores 0 on every metric (a weak student can draw
+none).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import pyarrow as pa
 from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 
+from rin.dataset import frame_set_of
 from rin.master import Master
 from rin.run import Run
 
@@ -50,10 +53,11 @@ def coco(m: Master, predictions: Run, truth: Run, *, rename: dict[str, str] | No
     if any(not isinstance(k, str) or v not in category for k, v in rename.items()):
         raise ValueError(f"rename must map predicted classes to truth classes {sorted(category)}, got {rename}")
 
-    predicted = set()
-    for i in predictions.inputs:
-        if "frame_sets" in m.run(i).tables:
-            predicted |= set(m.sql("SELECT media_id, frame_idx FROM frame_sets WHERE run_id = ?", [i]).fetchall())
+    fs = frame_set_of(m, predictions)  # its own frame set (a derived run), else the one it was given
+    if fs is None:
+        raise ValueError(f"{predictions.id} has no frame set of its own or among its inputs: "
+                         "which frames it was asked about can't be told")
+    predicted = set(m.sql("SELECT media_id, frame_idx FROM frame_sets WHERE run_id = ?", [fs]).fetchall())
     unseen = [k for k in image_of if k not in predicted]
     if unseen:
         raise ValueError(f"{len(unseen)} truth frames were not given to {predictions.id}, e.g. {unseen[:3]}")
@@ -76,22 +80,26 @@ def coco(m: Master, predictions: Run, truth: Run, *, rename: dict[str, str] | No
         w, h = im["width"], im["height"]
         dets.append({"image_id": im["id"], "category_id": category[cls], "score": score,
                      "bbox": [x0 * w, y0 * h, (x1 - x0) * w, (y1 - y0) * h]})
-    if not dets:
-        raise ValueError(f"{predictions.id} has no boxes on the truth frames; nothing to score")
-
-    gt = COCO()
-    gt.dataset = doc
-    with contextlib.redirect_stdout(io.StringIO()):
-        gt.createIndex()
-        dt = gt.loadRes(dets)
-    ev = COCOeval(gt, dt, "bbox")
-    ev.params.maxDets = [1, 10, 100]
     printed = io.StringIO()
-    with contextlib.redirect_stdout(printed):
-        ev.evaluate()
-        ev.accumulate()
-        ev.summarize()
-    values = {name: float(v) for name, v in zip(STATS, ev.stats, strict=True) if v >= 0}
+    if dets:
+        gt = COCO()
+        gt.dataset = doc
+        with contextlib.redirect_stdout(io.StringIO()):
+            gt.createIndex()
+            dt = gt.loadRes(dets)
+        ev = COCOeval(gt, dt, "bbox")
+        ev.params.maxDets = [1, 10, 100]
+        with contextlib.redirect_stdout(printed):
+            ev.evaluate()
+            ev.accumulate()
+            ev.summarize()
+        values = {name: float(v) for name, v in zip(STATS, ev.stats, strict=True) if v >= 0}
+    else:  # no box on any truth frame (a weak student can draw none): every score is 0, as COCO would give
+        areas = [a["area"] for a in doc["annotations"] if not a.get("iscrowd")]
+        has = {"small": any(a < 32**2 for a in areas), "medium": any(32**2 <= a <= 96**2 for a in areas),
+               "large": any(a > 96**2 for a in areas)}
+        values = {name: 0.0 for name in STATS if name.split("_")[-1] not in has or has[name.split("_")[-1]]}
+        print(f"evaluate.coco: {predictions.id} has no box on the truth frames; it scores 0")
 
     empty = {im["id"] for im in doc["images"]} - {a["image_id"] for a in doc["annotations"]}
     if empty:

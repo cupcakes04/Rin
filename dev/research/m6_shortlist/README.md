@@ -1,6 +1,6 @@
 # M6 step 3: a shortlist before the teacher
 
-**The question:** can a ranking from frame vectors, read before SAM3 runs, spare SAM3 most of the pool without losing the Transporter frames (D-44, "before the teacher")? **Pass, set before looking** ([M6.md](../../notes/milestones/M6.md)): for the best method, confirmed on val, at some K up to 25% of the candidates, the top K holds at least 90% of SAM3's Transporter frames. **Fail:** the shortlist stays an idea, and the before-the-teacher selection stays dedupe.
+**The question:** can a ranking from frame vectors, read before SAM3 runs, spare SAM3 most of the pool without losing the Transporter frames (D-44, "before the teacher")? **Pass, set before looking:** for the best method, confirmed on val, at some K up to 25% of the candidates, the top K holds at least 90% of SAM3's Transporter frames. **Fail:** the shortlist stays an idea, and the before-the-teacher selection stays dedupe.
 
 **Verdict: fails** (2026-12-02), and not narrowly. The best method, a small classifier on DINOv3 frame vectors trained from 300 labelled frames, holds **72%** of SAM3's Transporter frames in the pool's top 25% and **64%** on val. To keep 90% it needs **51%** of the pool and **45%** of val. Every query that needs no labels does worse: text, the label gap, example crops and crops plus text keep **41–51%** at 25% on val, against random's 28%, and need **53–67%** of val for 90%. A whole-frame vector barely sees a small robot in a busy warehouse.
 

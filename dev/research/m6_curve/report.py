@@ -68,7 +68,7 @@ EMPTY = (np.zeros(0), np.zeros(0, bool), np.zeros(0, bool))
 
 
 def per_frame(evaluation: str | None) -> dict:
-    """{image id: (scores, matched at IoU 0.5, ignored, real truth boxes)}; None: a student with no box on the test."""
+    """{image id: (scores, matched at IoU 0.5, ignored, real truth boxes)}; None: no evaluation (a student with no box)."""
     n_gt = {i: int(sum(not a.get("iscrowd", 0) for a in truth_coco.imgToAnns[i])) for i in image_ids}
     if evaluation is None:
         return {i: (*EMPTY, n_gt[i]) for i in image_ids}
@@ -83,6 +83,8 @@ def per_frame(evaluation: str | None) -> dict:
         w, h = im["width"], im["height"]
         dets.append({"image_id": im["id"], "category_id": cat[rename.get(cls, cls)], "score": score,
                      "bbox": [x0 * w, y0 * h, (x1 - x0) * w, (y1 - y0) * h]})
+    if not dets:  # a student with no box on the test (pycocotools' loadRes fails on an empty list)
+        return {i: (*EMPTY, n_gt[i]) for i in image_ids}
     with contextlib.redirect_stdout(io.StringIO()):
         e = COCOeval(truth_coco, truth_coco.loadRes(dets), "bbox")
         e.params.maxDets = [1, 10, 100]

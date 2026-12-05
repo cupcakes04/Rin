@@ -18,7 +18,7 @@ logistic regression on the person's answers.
 Scoring is leave-one-scene-out: for each of the 10 scenes, T1's prompt and s are picked (the
 highest of precision and recall's minimum) and T3 is trained on the other 9 scenes, then applied to
 that scene. Precision and recall of "yes" are summed over the 10 held-out scenes.
-Pass (M6.md step 5, set before looking): both at least 0.85.
+Pass (set before looking): both at least 0.85.
 """
 import sys
 

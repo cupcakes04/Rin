@@ -93,6 +93,29 @@ def test_views_see_runs_written_after_the_store_was_opened(m: Master) -> None:
         assert m.sql("SELECT count(*) FROM frame_sets").fetchall()[0] == (sum(range(2, n + 1)),)
 
 
+def test_views_see_another_processs_runs_and_deletes(m: Master) -> None:
+    """Views are rebuilt only when runs/ changed (audit 2026-12-04 §2.5): a second Master on the same
+    store stands in for another process."""
+    other = Master(m.layout.root)
+    assert m.sql("SELECT count(*) FROM runs").fetchall() == [(0,)]
+    with other.writer(step="test.step", config={}, inputs=[]) as w:
+        w.write("frame_sets", _frame_set())
+    assert m.sql("SELECT count(*) FROM runs").fetchall() == [(1,)]
+    assert m.sql("SELECT count(*) FROM frame_sets").fetchall() == [(3,)]
+    other.delete(other.run(w.run_id))
+    assert m.sql("SELECT count(*) FROM runs").fetchall() == [(0,)]
+
+
+
+def test_own_writes_clear_the_views_without_the_folders_stamp(m: Master) -> None:
+    """Audit follow-up 2026-12-05: on a disk with coarse timestamps, a write right after a query may
+    leave runs/'s stamp unchanged; this Master's own writes clear it directly."""
+    m.sql("SELECT count(*) FROM runs").fetchall()
+    with m.writer(step="test.step", config={}, inputs=[]) as w:
+        w.write("frame_sets", _frame_set())
+    assert m._views_at is None  # so the next query rebuilds, whatever the folder's stamp says
+    assert m.sql("SELECT count(*) FROM runs").fetchall() == [(1,)]
+
 def test_opening_a_store_warns_about_leftover_run_folders(m: Master) -> None:
     """A run killed hard never reaches __exit__, so its temporary folder stays behind."""
     (m.layout.tmp / "20260101-000000-core.ingest-dead").mkdir()

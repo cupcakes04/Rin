@@ -23,7 +23,7 @@ The track is the reference, so the scoring needs no labelling. The person only a
 **Agent's view:**
 - **The candidates are where the VLM earns its place.** The scoring is cheap and objective, so a weak VLM costs little: it only has to put one good name among its 5–10 candidates.
 - **A name beats an example image** where it works. It is readable, a person can approve it, it works on other cameras, and another teacher can use it. Two fallbacks exist for objects no name describes well:
-  - SAM3 itself also accepts example boxes as a prompt (the model does; whether `sam3_engine` exposes this hasn't been checked);
+  - SAM3 itself also accepts example boxes as a prompt, and `sam3_engine` exposes it ([image-session.md](../../../vendors/sam3_engine/docs/api/image-session.md)): on an image, boxes labelled 1 (more like this) or 0 (not this), with or without text; on video, one positive box alone (`VideoConceptSession`), or text plus any number of positive and negative boxes (`MultiplexConceptSession`). A "not this" box on a look-alike (the parked forklift that "yellow cart" fired on) is untried. `sam3.concept` passes none yet;
   - the concept head on per-box vectors ([embedding_uses](embedding_uses.md)).
 - **The risk** is a name that finds the object in this clip but fires on lookalikes elsewhere, as "yellow cart" fired on parked yellow forklifts (M6). So score each name on a second clip from the same camera that doesn't contain the object, and count its false alarms there.
 - **The same VLM servant** would serve the box judge already filed in [review_by_exception](review_by_exception.md#a-cheap-ai-reviewer-in-the-gap-the-users-thought) and the action windows in [vlm_window_actions](vlm_window_actions.md). One environment would serve three uses.

@@ -95,15 +95,33 @@ class Dataset:
         return f"Dataset({len(self.frames)} frames, {len(self.boxes)} boxes, {self.config})"
 
 
+def frame_set_of(m: Master, run: Run) -> str | None:
+    """The frame set a run's boxes cover: its own frame set (e.g. human.annotate: what it finished;
+    a rule that wrote the frames it labelled), else the one frame set among its inputs (e.g.
+    sam3.concept, yolo.predict: what it was given); None if it has neither.
+
+    A run with no frame set of its own and several among its inputs is refused: which of them its
+    boxes cover can't be told (a rule over a teacher's boxes that also reads a wider dataset would
+    claim the dataset's frames; audit 2026-12-04 §2.4). Such a run writes its frames as its own
+    frame set. `check_labelled` and `evaluate.coco` both read a run's frames through this."""
+    if "frame_sets" in run.tables:
+        return run.id
+    given = [i for i in run.inputs if "frame_sets" in m.run(i).tables]
+    if len(given) > 1:
+        raise ValueError(f"{run.id} holds no frame set of its own and has {len(given)} among its inputs "
+                         f"({given}); it should write the frames its boxes cover as its own frame set")
+    return given[0] if given else None
+
+
 def check_labelled(m: Master, labels: list[Run], frames: list[tuple[str, int]]) -> None:
     """Every frame was given to exactly one label run. A frame no run labelled would export as a
-    frame with nobody on it; a frame two runs labelled would get both runs' boxes."""
+    frame with nobody on it; a frame two runs labelled would get both runs' boxes. A label run's
+    frames are those of `frame_set_of`."""
     covering: list[tuple[str, str]] = []  # (label run, frame set it labelled)
     for r in labels:
-        if "frame_sets" in r.tables:  # e.g. human.annotate: its own frame set is what it finished
-            covering.append((r.id, r.id))
-        else:  # e.g. sam3.concept: the frame sets it was given
-            covering += [(r.id, i) for i in r.inputs if "frame_sets" in m.run(i).tables]
+        fs = frame_set_of(m, r)
+        if fs is not None:
+            covering.append((r.id, fs))
     seen: dict[tuple[str, int], set[str]] = {}
     for run_id, frame_set in covering:
         for key in m.sql("SELECT media_id, frame_idx FROM frame_sets WHERE run_id = ?", [frame_set]).fetchall():

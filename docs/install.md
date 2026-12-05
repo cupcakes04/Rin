@@ -1,6 +1,6 @@
 # Installing Rin
 
-Rin runs on Linux (developed on WSL2 with one 16 GB GPU). This page sets up the **core environment** (the store, ingest, sampling, curation) and, in sections 6 to 9, the DINOv3 and SAM3 environments, the viewer (FiftyOne) and the YOLO environment. Each model gets its own separate environment, added to this page when its servant is built.
+Rin runs on Linux (developed on WSL2 with one 16 GB GPU). This page sets up the **core environment** (the store, ingest, sampling, curation) and, in sections 6 to 10, the DINOv3 and SAM3 environments, the viewer (FiftyOne), the YOLO environment and the EmbeddingGemma 2 environment. Each model gets its own separate environment, added to this page when its servant is built.
 
 ## What you need first
 

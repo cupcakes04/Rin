@@ -70,6 +70,10 @@ def test_embed_boxes_files_one_vector_per_box_passing_where(m: Master, frames: R
     assert len(seen["images"]) == len(kept) and all(b == [[0.1, 0.2, 0.3, 0.6]] for b in seen["boxes"])
     assert seen["what"] == ["box_pooled"] and seen["size"] == [1792, 1008] and seen["margin"] == 0.3
     assert run.inputs == [frames.id, labels.id] and run.config["where"] == "score >= 0.5"
+    # Only frames holding a box are decoded into the cache (audit 2026-12-04 §2.3).
+    all_frames = m.sql("SELECT media_id, frame_idx FROM frame_sets WHERE run_id = ?", [frames.id]).fetchall()
+    cached = {k for k in all_frames if m.layout.frame_file(*k).exists()}
+    assert cached == {tuple(k[:2]) for k in kept} and len(cached) < len(all_frames)
 
 
 def test_embed_boxes_refuses_a_job_with_the_wrong_row_count(m: Master, frames: Run, labels: Run,

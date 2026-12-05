@@ -1,4 +1,4 @@
-"""M6 step 5a: a person's check of 300 person crops from the pool, vest and hard hat (D-45, M6.md).
+"""M6 step 5a: a person's check of 300 person crops from the pool, vest and hard hat (D-45).
 
     uv run python dev/research/m6_ppe_teacher/crops.py view    # draw the boxes, build the viewer
     uv run --project src/rin/viewer fiftyone app launch m6_ppe_check   # the person sets each box's class

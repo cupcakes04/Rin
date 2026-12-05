@@ -9,7 +9,8 @@ PID:   the job's process id; the page is refreshed until it exits, then written 
        Without it, the page is written once.
 
 The page: units done of TOTAL, the average minutes per unit and the expected finish, the latest
-progress-bar line (a training epoch), any Traceback, and every SELECTION / RESULT line so far.
+progress-bar line (a training epoch), the Traceback if the job stopped on one, and every SELECTION /
+RESULT line so far.
 """
 import os
 import re
@@ -30,13 +31,18 @@ def alive(pid: int) -> bool:
 
 
 def write(log: Path, total: int, out: Path, running: bool) -> None:
-    text = ANSI.sub("", log.read_text(errors="replace"))
+    if not log.exists():  # the shell may not have created it yet
+        text = ""
+    else:
+        text = ANSI.sub("", log.read_text(errors="replace"))
     lines = [part.strip() for line in text.split("\n") for part in line.split("\r") if part.strip()]
     results = [ln for ln in lines if ln.startswith("RESULT")]
     marks = [ln for ln in lines if ln.startswith(("RESULT", "SELECTION", "THIN", "VAL"))]
     minutes = [float(x) for x in re.findall(r"\[(\d+(?:\.\d+)?) min\]", "\n".join(results))]
     bar = next((ln for ln in reversed(lines) if any(s in ln for s in ("it/s", "%", "images/s", "frames/s"))), "")
-    failed = "Traceback" in text
+    # Failed: a Traceback after the last finished unit, once the job has stopped (a log a resumed run
+    # appends to may hold an old one).
+    failed = not running and "Traceback" in text and text.rindex("Traceback") > max(text.rfind("RESULT"), -1)
     state = "failed (see the Traceback below)" if failed else "running" if running else "finished"
     head = [f"# Progress: {log.name}", "",
             f"- **{len(results)} of {total} done**, {state}; page refreshed {datetime.now():%Y-%m-%d %H:%M}",

@@ -1,6 +1,8 @@
 # M6 step 5: a teacher for vests and hard hats
 
-**The question:** which teacher can tell, per person box, whether the person wears a vest (reflective stripes on the torso, vest or jacket) or a hard hat, well enough to label the pool? The plan, the candidates (SAM3 with a rule, a concept head on DINOv3 box vectors, a VLM only if both fail) and the pass rule: [M6.md](../../notes/milestones/M6.md), step 5. What the student learns (the person's box, classed "person in a vest") and why one concept goes on: D-45.
+**The question:** which teacher can tell, per person box, whether the person wears a vest (reflective stripes on the torso, vest or jacket) or a hard hat, well enough to label the pool? The candidates: SAM3 with a rule, a concept head on DINOv3 box vectors, a VLM only if both fail. **Pass, set before looking:** on 5a's crops, precision and recall of "yes" both at least 0.85 (`unsure` left out); of those passing, the cheapest over the pool's ~800,000 person boxes labels it. One concept goes on to the test set and the curve: the vest, unless only the hard hat has a passing teacher. What the student learns (the person's box, classed "person in a vest"): D-45.
+
+**What the footage shows** (one frame each from six scenes, 2026-12-03): about half the workers wear a vest and about half a hard hat, many neither. The vests are pastel (lavender, light blue, pale yellow, white) with reflective stripes, not fluorescent. Look-alikes: reddish hair and earmuffs for hard hats, which are small (10–20 px far away); white jackets with stripes; humanoid robots in 2026 for "person". 2025 W015 holds 40–50 people per frame, 2026 W020 a few. The pool's dataset boxes: about 800,000 person boxes ≥ 64 px tall on 51,119 frames, 15–20 per frame in the 2025 scenes, about 7,100 distinct people counted once per camera.
 
 ## 5a: the checked crops
 
@@ -68,7 +70,7 @@ In all, SAM3 and the check disagree on 72 of the 260 people (53 on vests, 25 on 
 - elsewhere it reaches 0.7–1.0;
 - the concept head, one vector per person box, doesn't separate either concept well: the gear is a small part of the box.
 
-By M6.md's rule, "the vest, unless only the hard hat has a passing teacher": only the hard hat has one.
+By the rule above, "the vest, unless only the hard hat has a passing teacher": only the hard hat has one.
 
 ## Files
 

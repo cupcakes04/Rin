@@ -6,7 +6,7 @@
 
 ## The frames and the start
 
-- **Footage:** W015's 13 cameras at 2 fps (M5's sample `20261128-113621-core.sample-fd8d`). One Transporter moves through the scene.
+- **Footage:** W015's 13 cameras at 2 fps (M5's sample `20261128-113621-core.sample-fd8d`). One Transporter moves through the scene, in 25% of camera-frames at ≥ 32 px. It doesn't replay any pool route (within 1 m of a pool Transporter at the same moment 0–14% of the time), and no test camera is a pool camera.
 - **The draw:** 600 frames at random, ranked in draw order (`20261201-191208-curate.random-6cae`, seed 0). The check goes in rank order and may stop part-way: the first k frames are a random sample of k (D-28). The filing refuses a checked set that isn't the first k.
 - **The start (D-42):** the dataset's Transporter boxes at least 32 px tall (`20261201-191214-truth.smartspaces-2e26`): 142 in the 600 frames, one per frame where present; 73 in the first 300, 91 in the first 400. Median 68 px tall, 78 at least 64 px.
 - **Marks:** 54 boxes at least half behind a nearer labelled object (from the 3D locations), their frames tagged `maybe_hidden`. Shelving isn't labelled, so a box hidden behind it isn't marked. No SAM3 layer: the `unsure` boundary mustn't lean on the teacher.

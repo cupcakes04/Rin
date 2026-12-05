@@ -1,4 +1,4 @@
-"""M6 step 6a/6b: the hard-hat test set on W020, a person's check of SAM3's person boxes (D-45, M6.md).
+"""M6 step 6a/6b: the hard-hat test set on W020, a person's check of SAM3's person boxes (D-45).
 
     uv run python dev/research/m6_hat_test/test.py view    # W020 frames, SAM3, the tiles
     uv run --project src/rin/viewer fiftyone app launch m6_hat_check   # the person tags tiles
@@ -19,11 +19,12 @@ person box >= 0.1 as `hardhat`, `person`, `unsure` or `ignore` (not shown to the
 64 px or scoring under 0.3); `wrong` boxes left out; no score. Then COCO truth for `hardhat`, with
 `unsure` and `ignore` as ignore regions, from `research.m6_hat_truth`: the checked run without
 the `ignore` boxes SAM3 scored under 0.3 (they would hide a student's false alarms).
-`export`: that truth and COCO again, from the latest checked run.
-`score` (6b): AP50 of stock's `person` boxes as `hardhat` (M5's stock run, every COCO class, kept
+`export`: that truth and COCO again, from the latest checked run (the per-worker recheck,
+recheck.py, once filed).
+`score` (6b, on the latest checked run): AP50 of stock's `person` boxes as `hardhat` (M5's stock run, every COCO class, kept
 to the W020 frames and `person`: step `research.m6_hat_stock`), and of the teacher, 5b's rule
 (m6_hat_curve's `hardhat_boxes`), plus the teacher's precision and recall at its gate 0.65.
-Pass for the teacher (M6.md): AP50 at least 0.6.
+Pass for the teacher: AP50 at least 0.6.
 """
 import json
 import sys
@@ -183,17 +184,18 @@ def truth(checked, sam):
 
 def export_only() -> None:
     sam = teacher(frames())
-    checked = m.sql("SELECT run_id FROM runs WHERE step = 'human.m6_hat_test' ORDER BY run_id DESC LIMIT 1").fetchall()[0][0]
-    scored = truth(m.run(checked), sam)
+    scored = truth(checked(), sam)
     gt = export.coco(m, scored, classes=["hardhat"], crowd={"unsure": "hardhat", "ignore": "hardhat"}, drop=["person"])
     print("EXPORT", gt.id)
 
 
-def latest(step: str):
-    rows = m.sql("SELECT run_id FROM runs WHERE step = ? ORDER BY run_id DESC LIMIT 1", [step]).fetchall()
-    if not rows:
-        raise ValueError(f"No {step} run yet")
-    return m.run(rows[0][0])
+def checked():
+    """The checked test: the per-worker recheck (recheck.py) once filed, else the first check."""
+    for step in ("human.m6_hat_recheck", "human.m6_hat_test"):
+        rows = m.sql("SELECT run_id FROM runs WHERE step = ? ORDER BY run_id DESC LIMIT 1", [step]).fetchall()
+        if rows:
+            return m.run(rows[0][0])
+    raise ValueError("No checked test yet: run `file`")
 
 
 def stock(test):
@@ -224,18 +226,16 @@ def at_gate(preds, scored, gate: float) -> tuple[float, float, int, int]:
         return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
 
     tp = fp = 0
-    for mid, fi, _, *box in p:
-        cands = truth_boxes.get((mid, fi), [])
-        best = max(cands, key=lambda c: iou(c[1], box), default=None)
-        if best is None or iou(best[1], box) < 0.5:
-            fp += 1
-        elif best[0] == "hardhat" and not best[2]:
-            best[2] = True
+    for mid, fi, _, *box in p:  # as COCO: an unmatched hard hat first, then an ignore region, else a false positive
+        near = [c for c in truth_boxes.get((mid, fi), []) if iou(c[1], box) >= 0.5]
+        hats = [c for c in near if c[0] == "hardhat" and not c[2]]
+        if hats:
+            max(hats, key=lambda c: iou(c[1], box))[2] = True
             tp += 1
-        elif best[0] in ("unsure", "ignore"):
+        elif any(c[0] in ("unsure", "ignore") for c in near):
             continue
         else:
-            fp += 1  # a person without a hard hat, or a hard hat already matched
+            fp += 1  # nothing near, a person without a hard hat, or a hard hat already matched
     n = sum(c[0] == "hardhat" for v in truth_boxes.values() for c in v)
     return tp / max(tp + fp, 1), tp / n, tp + fp, n
 
@@ -244,15 +244,16 @@ def score() -> None:
     from curve import HAT_GATE, hardhat_boxes
     test = frames()
     sam = teacher(test)
-    checked = latest("human.m6_hat_test")
-    scored = truth(checked, sam)
+    scored = truth(checked(), sam)
     gt = existing("export.coco", [scored.id])
     if gt is None:
         raise ValueError("No COCO export of the scoring truth: run `export`")
     teach = hardhat_boxes(sam)
     st = stock(test)
     for name, preds, rename in (("stock person", st, {"person": "hardhat"}), ("teacher", teach, None)):
-        ev = evaluate.coco(m, preds, gt, rename=rename)
+        ev = existing("evaluate.coco", [preds.id, gt.id], rename=rename or {})  # stored as {} when none
+        if ev is None:
+            ev = evaluate.coco(m, preds, gt, rename=rename)
         ap = dict(m.sql("SELECT name, value FROM metrics WHERE run_id = ?", [ev.id]).fetchall())
         print(f"{name:13} AP50 {ap['mAP50']:.3f}, mAP50-95 {ap['mAP50-95']:.3f} ({ev.id})")
     prec, rec, k, n = at_gate(teach, scored, HAT_GATE)

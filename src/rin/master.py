@@ -35,6 +35,7 @@ class Master:
                 stacklevel=2,
             )
         self._con = duckdb.connect()  # in memory: the views point at the files, nothing is copied
+        self._views_at: tuple[int, int] | None = None  # runs/'s (mtime, link count) when the views were built
 
     def __repr__(self) -> str:
         return f"Master({str(self.layout.root)!r})"
@@ -44,7 +45,16 @@ class Master:
 
         Returns a DuckDB relation: print it, or call .df() for pandas, .fetchall() for tuples.
         """
-        refresh(self._con, self.layout)
+        # A run enters and leaves runs/ by one rename, which changes the folder's mtime and, on ext4,
+        # its link count (one per subfolder): rebuild the views only then (rebuilding on every call
+        # cost 0.22 s at 1,390 runs, audit 2026-12-04 §2.5). The link count catches another process's
+        # run within one clock tick of a coarse-mtime disk; this process's own writes and deletes
+        # also clear the stamp directly.
+        st = self.layout.runs.stat()
+        stamp = (st.st_mtime_ns, st.st_nlink)
+        if stamp != self._views_at:
+            refresh(self._con, self.layout)
+            self._views_at = stamp
         return self._con.sql(query, params=params)
 
     def run(self, run_id: str) -> Run:
@@ -64,6 +74,10 @@ class Master:
         doomed = self.layout.tmp / f"deleting-{run.id}"
         self.layout.run_dir(run.id).rename(doomed)
         shutil.rmtree(doomed)
+        self._forget_views()
+
+    def _forget_views(self) -> None:
+        self._views_at = None
 
     def runs(self) -> duckdb.DuckDBPyRelation:
         return self.sql("SELECT run_id, step, config, tags, inputs, who, finished_at FROM runs ORDER BY run_id")
@@ -87,4 +101,4 @@ class Master:
 
     def writer(self, **kwargs: Any) -> RunWriter:
         """A RunWriter on this store. Steps use it; notebooks don't need it."""
-        return RunWriter(self.layout, **kwargs)
+        return RunWriter(self.layout, on_saved=self._forget_views, **kwargs)

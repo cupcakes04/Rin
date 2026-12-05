@@ -117,9 +117,38 @@ def test_evaluate_coco_scores_against_checked_truth(m: Master, scene: dict, extr
 def test_evaluate_coco_refuses_predictions_that_missed_truth_frames(m: Master, scene: dict) -> None:
     truth = export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"})
     preds = _boxes(m, "yolo.predict", [], [(scene["mid"], 0, "person", 0.9, *PERSON)])
-    with pytest.raises(ValueError, match="not given to"):
+    with pytest.raises(ValueError, match="no frame set of its own or among its inputs"):
         evaluate.coco(m, preds, truth)
 
+
+def test_evaluate_coco_scores_a_model_with_no_box_zero(m: Master, scene: dict) -> None:
+    """Audit 2026-12-04 §2.4: a weak student may draw nothing; that scores 0, it isn't an error."""
+    truth = export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"})
+    preds = _boxes(m, "yolo.predict", [scene["frames"].id], [])
+    metrics = dict(evaluate.coco(m, preds, truth).table("metrics").df()[["name", "value"]].values)
+    assert metrics["mAP50"] == metrics["mAP50-95"] == metrics["AR100"] == metrics["fp_per_empty_frame"] == 0.0
+    assert "mAP_large" not in metrics or metrics["mAP_large"] == 0.0
+
+
+def test_evaluate_coco_reads_a_derived_runs_own_frame_set(m: Master, scene: dict) -> None:
+    """A derived run (a rule over a teacher's boxes) may hold its own frame set rather than take one as input."""
+    truth = export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"})
+    preds = _boxes(m, "research.rule", [], [(scene["mid"], 0, "person", 0.9, *PERSON)], frame_set=scene["frames"])
+    assert evaluate.coco(m, preds, truth).inputs == [preds.id, truth.id]
+
+
+
+def test_evaluate_coco_holds_a_derived_run_to_its_own_frame_set(m: Master, scene: dict) -> None:
+    """Audit follow-up 2026-12-05: a run whose own frame set is 2 of the 4 test frames isn't credited
+    with the wider frame set among its inputs (the rule `check_labelled` follows)."""
+    truth = export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"})
+    with m.writer(step="research.subset", config={}, inputs=[scene["frames"].id]) as w:
+        w.write("frame_sets", pa.Table.from_pandas(scene["frames"].frame_set().df().iloc[:2], preserve_index=False))
+    subset = m.run(w.run_id)
+    preds = _boxes(m, "research.rule", [scene["frames"].id], [(scene["mid"], 0, "person", 0.9, *PERSON)],
+                   frame_set=subset)
+    with pytest.raises(ValueError, match="2 truth frames were not given"):
+        evaluate.coco(m, preds, truth)
 
 def test_evaluate_coco_renames_a_models_classes_onto_the_truths(m: Master, scene: dict) -> None:
     """Stock COCO weights call a forklift "truck": rename scores those boxes as the truth's class."""
