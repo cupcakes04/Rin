@@ -63,7 +63,7 @@ flowchart TB
 | [dev/notes/README.md](dev/notes/README.md) | Map of the working notes and reading order |
 | [dev/notes/state.md](dev/notes/state.md) | **Handoff:** where we are, what's next, what waits on the user |
 | [dev/notes/brainstorms/brainstorm.md](dev/notes/brainstorms/brainstorm.md) | **The user's inbox** |
-| `dev/notes/` (rest) | direction, decisions, ideas, milestones (`README.md` index with parked debt, one file per running milestone), models, data, lessons: see [dev/notes/README.md](dev/notes/README.md) |
+| `dev/notes/` (rest) | direction, decisions, ideas, milestones (`README.md` index with parked debt, one file per running milestone), models, data, rin_v1: see [dev/notes/README.md](dev/notes/README.md) |
 | `dev/research/` | Experiment write-ups: the question, the run ids, small result tables and plots, the verdict. Raw runs stay in `workspace/store/` |
 | `dev/scripts/` | Small runnable helpers (e.g. `pull_meva.sh`) |
 | [dev/audit.md](dev/audit.md) | The short prompt for an outside audit (see "Audits" above) |
@@ -78,8 +78,8 @@ flowchart TB
 The root stays at `CLAUDE.md`, `dev/`, `docs/`, `src/`, `vendors/`, `workspace/`, plus `pyproject.toml` and `uv.lock` (the core environment, [docs/install.md](docs/install.md)). Anything else goes inside one of them.
 
 ## Roles
-- **User (executive + manager):** writes intent and feedback into the inbox, answers decisions, owns direction, the data model and the API. An electrical engineer, not a software engineer, who wants to learn: explain software choices in plain terms (what it does, why, what breaks without it), and teach through worked drafts.
-- **Agent (execution):** turns brainstorms into ideas and decisions; drafts the usage code; builds servants, the store, jobs and environments; plans milestones. Brings large decisions to the user with one recommendation, not a survey.
+- **User (executive + manager):** writes intent and feedback into the inbox, answers decisions, owns direction, the scenarios, the workflows (how a person works with Rin) and the capability map (D-56). An electrical engineer, not a software engineer, who wants to learn: explain software choices in plain terms (what it does, why, what breaks without it), and teach the workflows and capabilities through worked drafts.
+- **Agent (execution):** turns brainstorms into ideas and decisions; owns the research workbench in `src/rin` (its API and data model, D-56), servants, the store, jobs and environments; plans milestones. Brings large decisions to the user with one recommendation, not a survey.
 
 ## Vendors
 - **The user's own engines** (`sam3_engine`, `gemma_emb_engine`): the user maintains them. When a servant needs something they lack, the agent asks for a **feature request in chat**: what, why, and the call the agent wants to make. The request goes in `dev/notes/state.md` under "Waiting on the user" until it ships. Meanwhile the agent does not patch around it.
@@ -87,7 +87,7 @@ The root stays at `CLAUDE.md`, `dev/`, `docs/`, `src/`, `vendors/`, `workspace/`
 
 ## Using rin_v1
 `dev/rin_v1/` is a source of **facts**, not code to port (D-18).
-- **When:** at the start of each milestone, read the parts of v1 that the milestone touches: the "Worth reading" table in [dev/notes/lessons/rin_v1.md](dev/notes/lessons/rin_v1.md), plus the matching `dev/rin_v1/docs/notes/` and v1 source.
+- **When:** at the start of each milestone, read the parts of v1 that the milestone touches: the "Worth reading" table in [dev/notes/rin_v1.md](dev/notes/rin_v1.md), plus the matching `dev/rin_v1/docs/notes/` and v1 source.
 - **What to take:** gotchas, working settings, label lists and test cases go to [dev/notes/models/](dev/notes/models/README.md) or the milestone file. Code is written fresh, organised modularly (D-18); nothing is copied.
 - **Never:** import from `rin_v1`, or copy its structure (pillars, contracts, Master/Recorder/Servant classes, staging).
 - **Attitude:** respect v1 as a predecessor as it already paid for its lessons,. Within the parts the milestone touches, don't skip v1 to stay "unbiased", missing a lesson v1 already learned costs more than reading too much. The bias to avoid is in decisions: take v1's *reasons* (the bug or constraint behind a choice), then decide fresh.

@@ -19,13 +19,43 @@ flowchart LR
 
 The unsolved part is the loop as a whole: choosing *which* frames of an endless stream to label, getting labels a person can trust from them, and proving the choice helped. That is the **holy grail** and the first goal ([ideas/holy_grail.md](ideas/holy_grail.md)). M1–M6 showed where its weight sits (D-49): the selection that wins is simple, and the hard part is **Label → Check**, turning the teacher's errors into trusted labels for the least human effort.
 
-Rin is a **proof of concept that must still be built properly**: one user, one machine, one 16 GB GPU. It grows into a toolkit later. Quality comes from a sound data model, not from infrastructure.
+Rin is a **proof of concept that must still be built properly**: one user, one machine, one 16 GB GPU. It grows into a toolkit later: `src/rin` is the research workbench, and the product is a separate build written fresh from what the research finds (D-56). Quality comes from a sound data model, not from infrastructure.
+
+### What the product should do: the scenarios
+
+> **The agent's draft (2026-12-06), from the user's brainstorms, the [ideas](ideas/README.md) and [v1's ambition](rin_v1.md). The user owns this list (D-56) and edits it.** Every milestone names the scenario it moves (D-57), and at each milestone close [state.md](state.md) says where each one stands. The scenarios pull the leaves of the capability map (D-50).
+
+```mermaid
+flowchart LR
+    S1["S1 · Distil a detector<br/>for my concept"] --> S6["S6 · Track it on the edge<br/>(tuned tracker)"]
+    S1 --> S2["S2 · Point and track live,<br/>hand-off to the edge"]
+    S6 --> S2
+    S3["S3 · Check fast:<br/>an AI routes, a person decides"] --> S1
+    S3 --> S4["S4 · What is this<br/>person doing?"]
+    S7["S7 · People in detail:<br/>pose, body parts"] --> S4
+    S1 --> S4
+    S5["S5 · Find moments<br/>by asking"]
+    style S1 fill:#fde68a,color:#000
+    style S3 fill:#fde68a,color:#000
+```
+
+| | Scenario | Ideas | v1 had | Where it stands |
+|---|---|---|---|---|
+| S1 | **Distil a small detector for my concept from my own footage, and prove it helped.** Deeper: larger students and RF-DETR, round 2 of the loop | [holy_grail](ideas/holy_grail.md), [where_distillation_pays](ideas/where_distillation_pays.md), [embedding_uses](ideas/embedding_uses.md) | YOLO and RF-DETR students, exporters | Measured on synthetic (M5–M6). Real footage in M7. Round 2, and larger students and RF-DETR, are [parked](milestones/README.md#parked-debt) |
+| S2 | **Point at someone or something on a live feed, and keep it tracked on an edge device,** even with a moving camera (robotics). SAM3 tracks from the frames on the spot, a VLM judges at once, then the edge detector and tracker take over the id | [concept_naming](ideas/concept_naming.md) | SAM3 video, BoxMOT | The pieces exist after M7 (SAM3, BoxMOT, students, D-55's judge). The hand-off is untested |
+| S3 | **Check or label fast: an AI routes, a person decides.** Boxes first, then masks and panoptic by clicks, with a VLM as the click judge | [review_by_exception](ideas/review_by_exception.md), [crowd_labelling](ideas/crowd_labelling.md) | Staging and review, Mask2Former panoptic, SAM3 clicks | Boxes done in M7 (D-55). Masks not started |
+| S4 | **What is this person doing?** A VLM labels windows with the actors marked by light boxes, distilled into a small head; actions feed back to spatial | [vlm_window_actions](ideas/vlm_window_actions.md), [actors](ideas/actors.md) | Qwen3-VL, TriDet action detection, a temporal head | Not started |
+| S5 | **Find moments in hours of footage by asking, or by example** | [search](ideas/search.md), [embedding_uses](ideas/embedding_uses.md) | DINOv3 and Gemma features, pooling per box | Text search failed as a selection step (M6). Search itself is unmeasured |
+| S6 | **Track my detector's objects on the edge:** BoxMOT tuned against checked SAM3 tracks, one config per deployment | [tracker_tuning](ideas/tracker_tuning.md) | BoxMOT, Optuna tracker tuning, MOT export | ByteTrack runs untuned in M7 (as context for checking). Tuning not started |
+| S7 | **People in detail:** keypoints and body parts per person, as features for identity and actions | [actors](ideas/actors.md) | Sapiens (pose, body parts, features) | Not started |
+
+Robotics takes S2's and S6's outputs as timestamped 2D per camera ([§4](#4-scope-and-order)).
 
 ## 2. The core principle
 
 **Standardise the data, not the models.**
 
-The models differ in every way: inputs, prompts, outputs, environments, checkpoints, memory limits. Forcing them behind one interface made v1 bloated and buggy ([lessons/rin_v1.md](lessons/rin_v1.md)). The data does not vary: media, frames, boxes, masks, keypoints, tracks, action spans, embeddings, and where each came from.
+The models differ in every way: inputs, prompts, outputs, environments, checkpoints, memory limits. Forcing them behind one interface made v1 bloated and buggy ([rin_v1.md](rin_v1.md)). The data does not vary: media, frames, boxes, masks, keypoints, tracks, action spans, embeddings, and where each came from.
 
 ```mermaid
 flowchart TB
@@ -127,8 +157,8 @@ Mask2Former is parked (D-06). Details per model: [models/README.md](models/READM
 | Level | Who | Owns |
 |---|---|---|
 | Executive | User | Intent, direction, what counts as success |
-| Manager | User | The data model and the API. The agent drafts the usage code as a teaching document; the user reads, questions, edits and approves it |
-| Execution | Agent | Servants, store, jobs, environments, milestones, tests. Large decisions go to the user with a recommendation |
+| Manager | User | The scenarios, the workflows (how a person works with Rin) and the capability map (D-56) |
+| Execution | Agent | The research workbench in `src/rin` (its API and data model), servants, store, jobs, environments, milestones, tests. Large decisions go to the user with a recommendation |
 
 ## 7. How we work
 

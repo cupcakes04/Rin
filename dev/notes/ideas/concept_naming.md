@@ -28,4 +28,10 @@ The track is the reference, so the scoring needs no labelling. The person only a
 - **The risk** is a name that finds the object in this clip but fires on lookalikes elsewhere, as "yellow cart" fired on parked yellow forklifts (M6). So score each name on a second clip from the same camera that doesn't contain the object, and count its false alarms there.
 - **The same VLM servant** would serve the box judge already filed in [review_by_exception](review_by_exception.md#a-cheap-ai-reviewer-in-the-gap-the-users-thought) and the action windows in [vlm_window_actions](vlm_window_actions.md). One environment would serve three uses.
 
+**Live, with a hand-off to the edge (the user, 2026-12-06).**
+- **The flow:** on a continuous feed, the user points at someone or names a concept. SAM3 starts tracking from the frames on the spot, and a VLM judges the track at once. Then a lighter, reliable edge detector (e.g. RF-DETR) plus a tracker takes over the id, so the heavy models can stop.
+- **The pieces exist after M7:** SAM3, a tracker (BoxMOT), a judge (D-55's method) and students.
+- **What's new:** the online hand-off, from teacher to edge model mid-stream.
+- **Robotics adds camera jitter:** a moving camera, which the tracker and the hand-off must survive (camera-motion compensation, [tracker_tuning](tracker_tuning.md)).
+
 **Not now:** there's no VLM servant yet, and Rin's concepts so far each needed one prompt search. **Trigger:** a concept whose prompt takes more than a few tries, the first VLM servant (for actions or the box judge), or a user-facing "track this" feature.

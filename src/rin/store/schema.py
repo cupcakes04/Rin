@@ -1,4 +1,4 @@
-"""The tables' columns: dev/notes/data_model.md, in code.
+"""The tables' columns, the one place they are defined (the idea behind them: dev/notes/data_model.md).
 
 Each table here is what one run writes into its own folder. The writer adds `run_id` as the
 first column, so a step never sets it. A table joins this file in the milestone that first

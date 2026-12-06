@@ -29,9 +29,10 @@ flowchart LR
    - **Done tags:** at the user's request the agent tagged ranks 39–150 `done`, and later 76, 83 and 146 once fixed; 116 still holds 13 `unanswered` boxes.
    - Write-up: [m7_test_set, 2c](../research/m7_test_set/README.md#2c--the-check).
 3. **Ranks 0–150 are filed:** `20261206-180222-human.annotate-c27b` (447 person and 136 crowd boxes on 151 frames), backed up. Next, the agent measures whether 151 frames are enough: resample the frames to get the spread of SAM3's AP against this truth, then compare it with the gaps M7 needs to tell apart. If it's too wide, the person continues from rank 151, already routed in `m7_test_check`.
-4. **Then M7 step 3** ([M7.md](milestones/M7.md)).
+4. **Then M7 step 3** ([M7.md](milestones/M7.md)), next session.
 
 ## Waiting on the user
+- **Settle the scenario list** ([direction](direction.md#what-the-product-should-do-the-scenarios), S1–S7, drafted from the ideas and v1's ambition). The user owns it (D-56). Then M8 is chosen from it (D-57), with S2 favoured: point and track live, handing off to the edge.
 - **Nothing to label.** The stopping point (rank 150) is confirmed or reopened by the spread measured in Next 3.
 - **The stopping point:** the agent recommends rank 150 (151 frames), subject to the spread measured in Next 3. The user's view on night: in thermal, people are the bright shapes, so 3 night clips of 12 matter less than they look.
 - **Commit:** the probe and this session:
@@ -43,6 +44,13 @@ flowchart LR
   - `docs/core.md`;
   - `dev/notes/decisions.md`, `dev/notes/brainstorms/`, `dev/notes/models/README.md`, `dev/notes/ideas/review_by_exception.md`, `dev/notes/milestones/M7.md` (new), `dev/notes/milestones/README.md`, `dev/notes/heavy_data.md` and `dev/notes/state.md`;
   - `dev/research/README.md` and `dev/research/m7_datasets/README.md`.
+  - the restructure (D-56):
+    - `CLAUDE.md` and `src/rin/store/schema.py`;
+    - `dev/notes/lessons/rin_v1.md` moved to `dev/notes/rin_v1.md`;
+    - `dev/notes/usage.md` deleted;
+    - `dev/notes/data_model.md` shrunk;
+    - `dev/notes/direction.md`, with the scenarios;
+    - `dev/notes/ideas/` (concept_naming, vlm_window_actions, review_by_exception).
 
 ## Vendor feature requests (to the user)
 None open.

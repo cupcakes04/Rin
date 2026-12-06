@@ -45,3 +45,8 @@ MEVA ships activity annotations (37 types). They can measure the VLM windows the
 - Cost: actors × windows × prompts. Bound it by running only on windows where the actor moves, or on windows a Gemma clip query ranks high (scene-level, where Gemma fits: [search](search.md)).
 - Gemma 4 vs Qwen3-VL: Gemma 4 is untested here.
 - Video tubelet models (VideoMAE2 etc.): revisit only if the DINOv3 head clearly underperforms on the eval set. v1 design notes for a DINOv3 temporal head: `dev/rin_v1/docs/notes/TAD/offlineTAD_opticalflow_dino.md` (motion from patch correlation) and `dev/rin_v1/docs/notes/TAD/online_TAD_kvcache.md` (causal transformer head).
+
+**The user, 2026-12-06:**
+- **Mark the actors with light boxes drawn on the frames instead of cropping** (visual prompting), so the VLM keeps the scene around them. In the user's experience, Qwen3-VL did well at this in v1.
+- **Spatial first:** detection finds the actors, then the VLM labels at scene level.
+- **Actions could feed back into spatial:** an action label confirms that a person is there, or flags one the detector missed.

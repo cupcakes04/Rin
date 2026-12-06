@@ -92,6 +92,13 @@ flowchart LR
 - **Where the judge stands:** Sonnet is a large model. The edge tier (an ~8B VLM, the original idea above) is the target, and it gets measured against this truth.
 - **Not yet part of Rin:** the scripts are M7 research code. They become a Rin step once a second checked set needs them ([parked debt](../milestones/README.md#parked-debt)).
 
+## Masks and panoptic: where the person stays (the user, 2026-12-06)
+
+For masks, refining SAM3 with clicks is where a person's eye matters most, unlike box presence.
+- **An agent could do the clicking:** a VLM (Gemma 4 locally) proposes and judges the clicks in an agentic loop.
+- **The person** then decides only what the VLM routes to them: D-55's method applied to clicks instead of boxes.
+- **Untested:** whether a VLM's click judgments are good enough for that is unmeasured.
+
 ## First trial: an AI pre-check of M7's test frames (2026-12-06)
 
 The user worked ranks 0–38 of `m7_test_check` (3 clips, 39 frames) with Gemini 4 Hydrogen ([its note](../brainstorms/raw_2026-12-06.md)), a large model: the ceiling, not the edge tier. The AI looked at overlays, crops and the clips, then edited the view by script; the user decided 6 frames it left open. Counted against SAM3 from a snapshot of the view (`workspace/research/m7_test_set/gemini_precheck_2026-12-06.json`):

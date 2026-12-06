@@ -6,11 +6,11 @@
 
 ```mermaid
 flowchart LR
-    A["Aim and order<br/>D-04 D-49 D-50 D-51 D-54 D-05 D-06"] --> S["Shape of the code<br/>D-01 D-02 D-03 D-07 D-15 D-18 D-22 D-23"]
+    A["Aim and order<br/>D-04 D-49 D-50 D-51 D-54 D-05 D-06"] --> S["Shape of the code<br/>D-01 D-02 D-03 D-07 D-15 D-18 D-22 D-23 D-56"]
     S --> DM["Data and store<br/>D-08 … D-14 D-24 … D-26 D-29"]
     DM --> T["Truth: test sets<br/>D-13 D-27 D-30 D-32 … D-34 D-42 D-55"]
     T --> L["The loop's method<br/>D-17 D-28 D-31 D-36 … D-41 D-44 D-47"]
-    L --> M["Milestone scope<br/>D-46 D-52 D-53"]
+    L --> M["Milestone scope<br/>D-46 D-52 D-53 D-57"]
     P["Process<br/>D-19 D-20 D-21 D-35"]
 ```
 
@@ -34,7 +34,7 @@ flowchart LR
 
 ### Shape of the code
 
-**D-01 · Standardise the data, not the models.** The core is the data model, the store and provenance. Servants are thin, separate adapters with no shared base class and no common request type; a model's special abilities stay in its own servant's arguments. *Why:* v1's three-pillar contracts were about 60% of the SDK and the source of most bugs ([lessons/rin_v1.md](lessons/rin_v1.md)).
+**D-01 · Standardise the data, not the models.** The core is the data model, the store and provenance. Servants are thin, separate adapters with no shared base class and no common request type; a model's special abilities stay in its own servant's arguments. *Why:* v1's three-pillar contracts were about 60% of the SDK and the source of most bugs ([rin_v1.md](rin_v1.md)).
 
 **D-02 · Runs are immutable; judgments are separate; "what is true now" is a query.** Every servant call writes a new run (records plus model, checkpoint, config, inputs); nothing is edited in place. Accept and reject go into a judgments table, per record, frame or time span. The training dataset is a query over runs and judgments. *Why:* removes v1's branches, commit, fork and id remapping (v1 CR-12, CR-32, Studio A1–A5, A8); provenance comes free.
 
@@ -54,11 +54,19 @@ flowchart LR
 
 **D-16 · FiftyOne is a disposable viewer, and where a person draws boxes.** It reads a throwaway export (`viewer.show`) and is never the data model; what a person draws comes back as a run (`human.annotate`). No `sam3.click`: Rin labels boxes (the user, 2026-11-26).
 
-**D-18 · Everything is written fresh; v1 is read, never copied.** v1 is a source of facts: gotchas, working settings, label lists, test cases ([lessons](lessons/rin_v1.md#worth-reading-v1-code-with-facts-in-it)). The user's engines (`sam3_engine`, `gemma_emb_engine`) are the clean API. *Why:* the user puts modular organisation first; copied code brings v1's shape with it.
+**D-18 · Everything is written fresh; v1 is read, never copied.** v1 is a source of facts: gotchas, working settings, label lists, test cases ([rin_v1](rin_v1.md#worth-reading-v1-code-with-facts-in-it)). The user's engines (`sam3_engine`, `gemma_emb_engine`) are the clean API. *Why:* the user puts modular organisation first; copied code brings v1's shape with it.
 
 **D-22 · Everything that produces data is a run, and every step has one shape:** `module.verb(m, inputs, **own_args) -> Run`, including ingest, sampling, filters, selection, set operations, exports, training, evaluation and a person's boxes. The Master only holds the store, judgments and queries. A servant is a caller in the core environment (real signature, checks arguments, no model imports) plus a job in the model's environment. *Why:* one provenance mechanism, and a typo fails before the GPU starts.
 
 **D-23 · One folder per run, written once; no counters.** A job writes into a temporary folder and renames it into `store/runs/` as its last act, so a crashed job leaves nothing. Tables are DuckDB views over the runs' Parquet files; no file is rewritten. `run_id` is time + step + 4 random characters; records are keyed `(run_id, index)`. Judgments go in one new file per judging session. *Why:* v1's counters, remapping and whole-catalog rewrites (CR-12, 2.35 s per commit) can't happen.
+
+**D-56 · `src/rin` is the research workbench, not the product. The user owns the workflows and the capabilities; the agent owns the API and the data model.**
+- **What `src/rin` is:** the store, runs, servants, curation, viewer and labelling exist to run and measure experiments. Code moves into it from `dev/research/` when a second experiment needs it, and [docs/core.md](../../docs/core.md) describes it.
+- **The product** (a general vision toolkit) is a separate, later build, written fresh from the findings as Rin was from v1 (D-18). Names may change then.
+- **What the user owns:** direction, the scenarios, the workflows (how a person works with Rin, e.g. D-55's check) and the capability map (D-50).
+- **What the agent owns:** the API and the data model, as execution bound by the decisions.
+
+*Why:* a boundary drawn before the capabilities are known would sit in the wrong place. Owning an API the user doesn't write costs approvals and teaches little, while the workflows and capabilities are what the user must know (the user, 2026-12-06). This replaces M0's usage draft (deleted) and the user's ownership of the API and data model.
 
 ### Data and store
 
@@ -86,7 +94,7 @@ flowchart LR
 
 **D-13 · Splits are made by recording, never by frame**, and a person checks the test set. *Why:* frames of one video are near-duplicates, so splitting by frame leaks; a test set labelled by SAM3 alone measures agreement with SAM3.
 
-**D-27 · A complete frame, and what a judgment would mean.** A frame is complete when every object of the class on it has a correct box; a test set needs complete frames, because a missed object isn't a box anyone can reject. For the test set, completeness is a person's `done` tag (D-33). Judgments (accept or reject without replacing the run; the latest wins) are the design for when a step needs them ([data_model](data_model.md#judgments-a-persons-or-a-rules-verdict)); none does yet.
+**D-27 · A complete frame, and what a judgment would mean.** A frame is complete when every object of the class on it has a correct box; a test set needs complete frames, because a missed object isn't a box anyone can reject. For the test set, completeness is a person's `done` tag (D-33). Judgments (accept or reject without replacing the run; the latest wins) are the design for when a step needs them ([data_model](data_model.md#judgments-designed-not-built)); none does yet.
 
 **D-30 · The test set is a random sample of test footage, never curated, and a person checks every frame.** Empty frames stay in. *Why:* a curated test set rewards the method that curated it; empty frames are where false alarms show.
 
@@ -146,7 +154,14 @@ flowchart LR
 3. D-46's cost table, as one step;
 4. a round-1 student, scored on AP and on false alarms per idle hour, picking its checkpoint on a val built from the concept's own frames (M6's hard hat reused the Transporter's val, which was 93% one warehouse's Transporter frames; audit 2026-12-04 §1.4).
 
-M8: round 2 (mining the student's disagreements with the teacher) on the same footage. *Why:* the core loop has never closed, and only people on MEVA have ever been trained from real footage. D-46 alone pays the download and SAM3 on real footage and then trains nothing (the auditor's §4.3). It is still one change per milestone: M7 changes the footage, M8 adds the loop. *Cost:* M7 grows from a cost table into a full curve, plus a person's checked test set; the M5–M6 code mostly carries over. The user's yes, 2026-12-05 (D-46 alone, without students, was the other option).
+*Why:* only people on MEVA had ever been trained from real footage. D-46 alone pays the download and SAM3 on real footage and then trains nothing (the auditor's §4.3). *Cost:* M7 grows from a cost table into a full curve, plus a person's checked test set; the M5–M6 code mostly carries over. The user's yes, 2026-12-05 (D-46 alone, without students, was the other option). M8 was round 2 on the same footage until D-57.
+
+**D-57 · Every milestone names the scenario it moves, and M8 is chosen from the scenario list.**
+- **The list:** the scenarios in [direction](direction.md#what-the-product-should-do-the-scenarios) are the product, as the user owns it (D-56). Each milestone file names its scenario, and each milestone close records where every scenario stands.
+- **M8:** picked once the user has settled the list. S2 (point and track live, handing off to the edge) is favoured, because it reuses all of M7 and moves identity over time, which has nothing measured.
+- **Round 2 of the loop** (D-53's old M8) is [parked](milestones/README.md#parked-debt).
+
+*Why:* the user's recurring worry that Rin deepens one pillar while the product is general. A list checked at every milestone makes drift visible on paper instead of a feeling. Distillation stays central: S2's hand-off and S6's tracker are distillation's next uses (the user, 2026-12-06).
 
 **Closed scope** (kept so citations resolve; the content lives in the write-ups):
 - **D-43:** M5's test scenes, 2025 Warehouse_015 and 2026 Warehouse_020 (W022 unused). See [m5_datasets](../research/m5_datasets/README.md#splitting-it-scenes-and-warehouses).

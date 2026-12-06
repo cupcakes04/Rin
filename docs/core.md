@@ -1,6 +1,6 @@
 # The core: store, steps, servants
 
-What works today. Setup is in [install.md](install.md). The design for the parts not built yet is in [dev/notes/usage.md](../dev/notes/usage.md).
+What works today in `src/rin`, the research workbench (D-56): code reaches this page when it moves out of `dev/research/` into `src/`. Setup is in [install.md](install.md); the idea behind the store is in [dev/notes/data_model.md](../dev/notes/data_model.md).
 
 ## The one pattern
 

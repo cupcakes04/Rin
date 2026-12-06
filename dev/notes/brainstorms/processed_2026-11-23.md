@@ -4,7 +4,7 @@ The raw text is in [raw_2026-11-23.md](raw_2026-11-23.md), unedited. This table 
 
 | User's point | Agent's verdict | Where it lives now |
 |---|---|---|
-| v1 core was messy and bloated; redo it from scratch without v1's bias | Agreed. The schema was right; the layer between data and models was the problem | [lessons/rin_v1.md](../lessons/rin_v1.md), D-01, D-18 |
+| v1 core was messy and bloated; redo it from scratch without v1's bias | Agreed. The schema was right; the layer between data and models was the problem | [rin_v1.md](../rin_v1.md), D-01, D-18 |
 | Making all models modular under one schema backfires (instinct) | Correct. Standardise the data, not the models | [direction §2](../direction.md#2-the-core-principle), D-01 |
 | The user should understand the core; the agent does the other modules; the user takes big decisions | Agreed, as three levels: executive, manager, execution | [direction §6](../direction.md#6-roles) |
 | Flow: user brainstorms → agent judges → align on direction → agent executes | Adopted as the working loop | [README.md](README.md), CLAUDE.md |
