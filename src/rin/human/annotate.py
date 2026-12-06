@@ -11,11 +11,11 @@ from rin import viewer
 from rin.master import Master
 from rin.run import Run
 
-INSIDE_CROWD = 0.5  # a box with at least this share of its area inside a crowd box is removed
+INSIDE_CROWD = 0.5  # a box with at least this share of its area inside a crowd box is counted as inside it
 
 
 def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_tag: str = "done",
-             crowd_class: str | None = "crowd") -> Run:
+             crowd_class: str | None = "crowd", assisted_by: str | None = None) -> Run:
     """File the frames of viewer dataset `view` that the person tagged `done_tag`, with the
     boxes drawn on them in `field`.
 
@@ -29,17 +29,22 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
     the frames not yet tagged are left out, so a check can be filed part-way and filed again
     when it is finished.
     Ignore boxes (class `crowd_class`, D-34; "crowd" for people who can't be told apart,
-    "unsure" for M5's forklifts): a box of another class with at least half its area inside one
-    is removed (the count is printed). An ignore region is scored as one, never object by object
-    as well. None: the view has no ignore class.
+    "unsure" for M5's forklifts): a box of another class inside one is kept, as a person the
+    person could tell apart (the count of boxes at least half inside is printed). Scoring (COCO)
+    matches a detection to such a box first; the ignore box only absorbs detections that match
+    nobody. None: the view has no ignore class.
     A box drawn past the image edge is clipped to it (the count is printed).
     who:    the person who drew them (D-27).
+    assisted_by: who or what pre-checked the view before the person reviewed every frame (D-55),
+            e.g. "gemini-4-hydrogen"; recorded in the config. None: the person worked alone.
     The run's inputs are the frame set plus every run the view showed or started from, and its
     config says which (D-33: the checked labels started from SAM3's boxes above a gate).
     The view is a copy: once its frames are filed, it can be deleted.
     """
     if not isinstance(who, str) or not who.strip():
         raise ValueError(f"who must name the person who drew the boxes, got {who!r}")
+    if assisted_by is not None and (not isinstance(assisted_by, str) or not assisted_by.strip()):
+        raise ValueError(f"assisted_by must name who pre-checked the view, or be None, got {assisted_by!r}")
     if crowd_class is not None and (not isinstance(crowd_class, str) or not crowd_class.strip()):
         raise ValueError(f"crowd_class must be a class name or None, got {crowd_class!r}")
     if "frame_sets" not in frames.tables:
@@ -61,7 +66,8 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
     config = {
         "view": view, "field": field, "done_tag": done_tag,
         "start_from": info.get("start_from"), "start_above": info.get("start_above"), "start_where": info.get("start_where"),
-        "label_scores": info.get("label_scores"), "crowd_class": crowd_class, "inside_crowd": INSIDE_CROWD,
+        "label_scores": info.get("label_scores"), "crowd_class": crowd_class, "inside_crowd": "kept",
+        **({"assisted_by": assisted_by} if assisted_by is not None else {}),
     }
     with m.writer(step="human.annotate", config=config, inputs=inputs, who=who) as w:
         allowed = set(map(tuple, m.sql(
@@ -99,9 +105,7 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
                 boxes.append((box["class"], corners))
             crowds = [c for cls, c in boxes if cls == crowd_class]
             for cls, corners in boxes:
-                if cls != crowd_class and any(_share_inside(corners, c) >= INSIDE_CROWD for c in crowds):
-                    in_crowd += 1
-                    continue
+                in_crowd += cls != crowd_class and any(_share_inside(corners, c) >= INSIDE_CROWD for c in crowds)
                 for name, value in zip(
                     ("media_id", "frame_idx", "class", "x0", "y0", "x1", "y1"),
                     (frame["media_id"], frame["frame_idx"], cls, *corners), strict=True,
@@ -124,7 +128,7 @@ def annotate(m: Master, frames: Run, *, view: str, field: str, who: str, done_ta
         print(
             f"human.annotate: {n} boxes on {len(done)} finished frames (of {len(drawn['frames'])} in the view), "
             f"by {who}; {clipped} boxes ran past the image edge and were clipped to it; "
-            f"{in_crowd} boxes inside a {crowd_class!r} box removed"
+            f"{in_crowd} boxes inside a {crowd_class!r} box kept"
         )
         if unfinished:
             print(f"{len(unfinished)} frames not tagged {done_tag!r} yet were left out")

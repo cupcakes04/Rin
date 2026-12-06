@@ -18,7 +18,7 @@ mindmap
         Vest ❌ teacher, waits on a VLM
       Rare at 1% 🟡 syn
       COCO class, stock already good ✅ real, no gain
-      COCO class, odd domain e.g. thermal ❔ M7
+      COCO class, odd domain: thermal 🟡 real, probe
       Dense and counting ❔
       Precise masks ❔
     Identity over time
@@ -55,6 +55,7 @@ mindmap
 | **A concept COCO lacks is learned from the teacher's unchecked labels.** Forklift: stock 0.36 AP50, SAM3 0.89, students 0.81 from 500 random frames, 0.905 from 250 selected. Transporter: stock blind, students pass with a low-confidence teacher (gate 0.3) | ✅ syn | [m5_stock_teacher](m5_stock_teacher/README.md), [m5_curve](m5_curve/README.md), [m6_stock_teacher](m6_stock_teacher/README.md), [m6_curve](m6_curve/README.md) |
 | **A modifier is learned easily.** Hard hat: 25 random frames lift stock's 0.46 to 0.77 AP50; every other person is a free negative | ✅ syn | [m6_hat_curve](m6_hat_curve/README.md) |
 | **A modifier's teacher depends on the modifier.** Hard hat: SAM3 "hard hat" + a placement rule passes (0.88/0.88). Vest: SAM3 + rule 0.79/0.75 and a concept head fail; a VLM is untried | 🟡 syn | [m6_ppe_teacher](m6_ppe_teacher/README.md) |
+| **In thermal, the teacher sees people and stock doesn't**: on LTD's own (unchecked) labels SAM3 scores 0.70–0.84 AP50, stock 0.48–0.68, in every month; both fall from January to August (drift); SAM3's misses are the tiniest, most distant people in summer and fog | 🟡 real, a 300-frame probe | [m7_ltd_probe](m7_ltd_probe/README.md) |
 | **At 1% rarity the teacher's errors dominate the picks**: its false alarms don't thin out with the concept | 🟡 syn, one concept, rarity made by thinning | [m6_curve 4d](m6_curve/README.md#4d-the-rarity-arm) |
 
 ### The loop: before the teacher (the teacher's cost)
@@ -129,4 +130,5 @@ The lab notebook, by milestone.
 | [m6_ppe_teacher](m6_ppe_teacher/README.md) | Which teacher tells per person box whether they wear a vest or a hard hat? |
 | [m6_hat_test](m6_hat_test/README.md) | The hard-hat test on W020: stock's gap and the teacher |
 | [m6_hat_curve](m6_hat_curve/README.md) | The hard-hat curve: distillation and selection on a modifier |
+| [m7_ltd_probe](m7_ltd_probe/README.md) | Does SAM3 see people in LTD's thermal footage, and how does stock do? |
 | [m7_datasets](m7_datasets/README.md) | Which public footage is real, long, fixed-camera and open, for a scenario Rin can run end to end? |

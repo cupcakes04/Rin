@@ -1,0 +1,26 @@
+# The tracking job's own environment (D-07): job.py runs here, the caller in the core env.
+# Created on the first `boxmot.track` call, or by hand: uv sync --project src/rin/servants/boxmot
+# BoxMOT is AGPL-3.0: used here to make labels, never shipped inside a product.
+[project]
+name = "rin-boxmot-job"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "boxmot",                 # upstream, from vendors/ (never modified; editable: its code, not a copy)
+    "torch==2.14.1",          # BoxMOT imports torch; the CUDA 13.0 build, the same as the other jobs
+    "torchvision==0.29.1",
+    "numpy>=2.2",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+boxmot = { path = "../../../../vendors/boxmot", editable = true }
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

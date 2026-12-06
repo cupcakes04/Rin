@@ -25,7 +25,7 @@ flowchart LR
 
 ## A cheap AI reviewer in the gap (the user's thought)
 
-Between "trusted" and "a person checks" there may be a middle lane: a cheap vision-language model behind an API looks at the frames or boxes the rule doesn't trust and answers narrow questions, e.g. "is this crop a person?" for each uncertain box, or "is anyone in this frame not boxed?". It would clear the obvious cases (a coat on a bench, a duplicate box) and leave the person only what it can't settle. Same rule as everywhere: its answers are measured against checked frames before they're trusted, and its cost per frame against a person's seconds per box (the pilot: about 7 s per box drawn from scratch). The VLM work for actions ([vlm_window_actions.md](vlm_window_actions.md)) already runs such models locally; an API is the cheaper-to-try option.
+Between "trusted" and "a person checks" there may be a middle lane: a small vision-language model that runs at the edge (about 8B, e.g. Gemma 4) looks at the frames or boxes the rule doesn't trust and answers narrow questions, e.g. "is this crop a person?" for each uncertain box, or "is anyone in this frame not boxed?". It would clear the obvious cases (a coat on a bench, a duplicate box) and leave the person only what it can't settle. Same rule as everywhere: its answers are measured against checked frames before they're trusted, and its cost per frame against a person's seconds per box (the pilot: about 7 s per box drawn from scratch). The VLM work for actions ([vlm_window_actions.md](vlm_window_actions.md)) already runs such models locally. Large models behind an API (Gemini, Claude) are not the target; they set the ceiling: if a large model can't judge a box, an 8B model won't.
 
 ## One level up: per task, not per frame (the user, 2026-11-27)
 
@@ -70,4 +70,45 @@ Grouping the teacher's boxes by their own look (k-means on per-box DINOv3 vector
 - **Identity switches are the real risk, more than track quality.** In a crowd, a tracker that swaps two people puts one answer on both. Smart Spaces gives true track ids; real footage needs a tracker (`sam3_engine` ships SAM3's video tracking, `boxmot` is vendored). A sheet shows all of a track's crops at once, so a swap shows as two different people, and the person can mark it.
 - **A modifier can change inside a track** on real footage (a hat taken off). Rare in short clips; an answer "changes" splits the track, or marks it unsure.
 
+**Measured for presence (M7 2b):** on LTD people, tracks are context, not the unit: identity can't be told on distant people, a swap between two people doesn't change a presence label, and a box can go wrong part-way through a track ([m7_test_set, 2b](../../research/m7_test_set/README.md#2b--tracks-to-check)). One answer per track stays the idea for modifiers.
+
 **Where it fits:** it is the "identity/tracks" row of the capability map (direction talk, before M7), and it lets a person check many frames in few answers, whether by group (above) or by track. Not planned; picked up when a modifier is labelled on real footage.
+
+## The working method: teacher, judge, person (D-55, from M7's test set)
+
+This is the way a check runs now. The rule is D-55; this section only shows the flow. The M7 scripts that run it are [check.py](../../research/m7_test_set/check.py), [judge.py](../../research/m7_test_set/judge.py), [route.py](../../research/m7_test_set/route.py) and [dispute.py](../../research/m7_test_set/dispute.py).
+
+```mermaid
+flowchart LR
+    T["Teacher (SAM3)<br/>boxes above the gate start the view;<br/>0.3-0.5 hints and track marks are candidates"] --> J["Judge (Sonnet subagents)<br/>answers every candidate into a file,<br/>from frame, motion and crops"]
+    J -->|confirms| P["starts as person"]
+    J -->|doubts, or a hint it calls a person,<br/>or someone missed| U["unanswered:<br/>no default, the judge hidden"]
+    P & U --> H["Person decides every frame<br/>(tags done)"]
+    H --> F["Filed truth<br/>(assisted_by names the judge)"]
+    F -.->|"blind second look where<br/>two judges disagree"| D["measures anchoring"]
+```
+
+- **Each part's role:** the teacher is the workhorse that proposes. The judge routes the person's attention and never answers in the view. The person decides.
+- **Where the judge stands:** Sonnet is a large model. The edge tier (an ~8B VLM, the original idea above) is the target, and it gets measured against this truth.
+- **Not yet part of Rin:** the scripts are M7 research code. They become a Rin step once a second checked set needs them ([parked debt](../milestones/README.md#parked-debt)).
+
+## First trial: an AI pre-check of M7's test frames (2026-12-06)
+
+The user worked ranks 0–38 of `m7_test_check` (3 clips, 39 frames) with Gemini 4 Hydrogen ([its note](../brainstorms/raw_2026-12-06.md)), a large model: the ceiling, not the edge tier. The AI looked at overlays, crops and the clips, then edited the view by script; the user decided 6 frames it left open. Counted against SAM3 from a snapshot of the view (`workspace/research/m7_test_set/gemini_precheck_2026-12-06.json`):
+
+- The 98 boxes above the gate became 123 `person` boxes and 3 `crowd` boxes. It deleted 4 boxes (2 duplicates, a mast edge, a box merging 4 walkers) and promoted 32 of SAM3's own lower boxes (29 from 0.3 to 0.5, 3 tracked below 0.3). Only 1 `person` box isn't one of SAM3's boxes.
+- **If those answers hold, SAM3 at the 0.5 gate misses about a quarter of the people on these frames.** That is a recall gap in the teacher, and a reason the hint band and the tracks are worth showing.
+- **Why it couldn't be truth as it stood:**
+  - **No person looked at the 33 frames it tagged done**, so its errors were unknown. Hence D-55: the AI goes first, a person reviews every frame. Its 33 "done" tags became `ai_done`.
+  - **Every promoted box is SAM3's own box.** Someone SAM3 never proposed above 0.1 couldn't be added, and SAM3 would be scored against its own box shapes. Scoring SAM3 on this truth would flatter it.
+  - **The pace on these frames measures a script, not a person.**
+- **A cheaper judge on the same frames:** Claude Sonnet, mid-tier, with no video. Instead it gets the frame with numbered candidates, a motion image (1 s before against 1 s after) and a crop strip from −2 to +2 s per candidate ([judge.py](../../research/m7_test_set/judge.py)). It writes its own file, never touching the view. Both judges are scored against the person's reviewed check of ranks 0–38. Haiku comes next if Sonnet holds up; an edge model if Haiku does.
+
+**Results of the person's review** (check `20261206-153520-human.annotate-a627`, numbers in [the write-up](../../research/m7_test_set/README.md#2c--the-check)):
+- **The person changed almost none of Gemini's people.** All 123 of Gemini's person boxes were kept unchanged; no box was removed or moved. The person added 2 people and 21 crowd boxes.
+- **So the truth is close to Gemini's answers, and the scores lean that way.** Gemini scores near-perfect against it. That shows the person agreed with Gemini; it doesn't show Gemini was right. This is D-55's anchoring caveat, now measured: the review by itself can't tell "Gemini was right" from "the person accepted it".
+- **Sonnet, which never saw Gemini's work, disagrees on about 30 boxes.**
+  - It said no to 9 real people and yes to 6 non-people, and was unsure about 15 real people, mostly in the 0.3–0.5 band.
+  - It found both people that no candidate covered, which Gemini missed.
+  - On the 18 frames it settled, it was wrong on 1 box.
+- **Settled by a blind second look** ([the dispute view](../../research/m7_test_set/README.md#2c--the-check)): the person, not knowing who said what, reversed 25 of the 35 disputed boxes and was consistent on 9 of 10 controls. Most of the reversals (20) were crowds that Gemini boxed one by one and Sonnet doubted. Hence D-55 as agreed: the AI's doubt routes boxes to the person blind, and its answers never go into the view.

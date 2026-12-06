@@ -10,6 +10,7 @@ flowchart TB
     W --> BK["backups/ (human runs, dev/scripts/backup_human_runs.sh)"]
     MED --> MEVA["meva/pool · meva/val · meva/test · meva/annotations"]
     MED --> SS["smartspaces/&lt;revision&gt;/ (M5)"]
+    MED --> LTD["ltd/archive (M7)"]
     MED --> SMP["samples/ (quick-check images and videos)"]
     CK --> C1["sam3/ · yolo/"]
 ```
@@ -39,6 +40,17 @@ To re-download the labels: `bash dev/scripts/pull_smartspaces.sh` (needs only cu
 - **On disk now:** `ground_truth.json`, `calibration.json` and `map.png` for the 37 scenes with labels, 7.5 GB; videos of the test scenes 2025 Warehouse_015 and 2026 Warehouse_020 (D-43), 5.5 GB, and of M5's 10 pool and 2 val scenes, 38 GB (list in [m5_pool](../research/m5_pool/README.md#runs)). Other scenes' videos are pulled when a step needs them (`pull_smartspaces.sh <scene>`, about 3–5 GB each); depth maps never (terabytes).
 - **Format:** MP4 (H.264), 1080p, 30 fps, 5 minutes per camera. Labels per frame: objects with class, id, 3D box, and a 2D box per camera that sees it (`[x0, y0, x1, y1]` in pixels); the files write the keys with spaces.
 - **Licence:** CC BY 4.0. Cite the papers listed on the dataset card.
+
+## LTD thermal (M7)
+
+Downloaded in the browser from [Kaggle](https://www.kaggle.com/datasets/ivannikolov/longterm-thermal-drift-dataset) (one 19.2 GB zip), unzipped into `workspace/media/ltd/archive/`, checked against the zip's CRCs (32,747 files, all match, 2026-12-06), zip deleted. `workspace/media/ltd/annotated/` holds the probe's copy of the 300 test frames (same files).
+
+- **Not continuous.** One 2-minute clip every 28 minutes, around the clock: 8,940 clips in `LTD Dataset/LTD Dataset/Video Clips/<YYYYMMDD>/clip_<n>_<HHMM>.mp4`, over 188 days, 298 h in all (7% of the clock). H.264, 384×288, 25 fps, about 3,000 frames per clip; 17 GB.
+- **Days per month:** 2020: May 18, Jun 25, Jul 9, Aug 22, Sep 1. 2021: Jan 24, Feb 28, Mar 31, Apr 30. Nothing from October to December, so summer and winter are two separate blocks.
+- **Weather per clip:** `LTD Dataset/LTD Dataset/metadata.csv` (temperature −13 to 29 °C, humidity, rain, wind, sun), keyed by day folder and clip name.
+- **LTD's labels** (`Data_Annotated_Subset_Object_Detectors/`): pedestrians only (3,268 boxes, class 0), YOLO format, one frame per clip. Test: 300 frames (Jan 2021, Apr 2021, Aug 2020; the probe's). Training: 400 frames from Feb 2021, plus 100 frames and the 51 in `validation/` from Feb–Mar 2020, which predate the videos. The 700 frames from May 2020 on map to a clip: `<day>_clip_<n>_<HHMM>_img_<k>` is frame 25·k (the closest frame in 6 of 6 samples; neighbours differ little on a still scene).
+- `Data_Subset_Autoencoders_Anomaly_Detectors/` (1 GB): frames extracted from the same videos for the paper's autoencoders. Not used.
+- **Licence:** CC BY 4.0. Cite [Seasons in Drift, NeurIPS 2021](https://datasets-benchmarks-proceedings.neurips.cc/paper/2021/hash/c45147dee729311ef5b5c3003946c48f-Abstract-round2.html).
 
 ## Samples
 

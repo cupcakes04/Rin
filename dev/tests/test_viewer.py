@@ -53,6 +53,8 @@ def test_show_sends_frames_in_rank_order_with_each_runs_boxes(
     first = sent["frames"][0]
     assert first["labels"][field] == [{"class": "person", "score": 0.8, "xywh": [0.0, 0.0, 0.5, 1.0]}]
     assert Path(first["path"]).is_file()  # the cached JPEG
+    assert [f["rank"] for f in sent["frames"]] == list(range(len(ranked)))
+    assert first["source"].startswith("clips/") and first["seconds"] >= 0  # folder/file, time in it
 
 
 @pytest.mark.parametrize(("kwargs", "error"), [
@@ -106,7 +108,7 @@ def test_annotate_files_finished_frames_and_their_boxes(m: Master, frames: Run, 
     assert run.info["who"] == "nic" and run.info["code"]["fiftyone"] == "fake" and run.inputs == [frames.id]
     assert run.config == {"view": "pilot", "field": "drawn", "done_tag": "done",
                           "start_from": None, "start_above": None, "start_where": None, "label_scores": None,
-                          "crowd_class": "crowd", "inside_crowd": 0.5}
+                          "crowd_class": "crowd", "inside_crowd": "kept"}
 
 
 def test_annotate_files_only_the_frames_tagged_done(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,7 +184,7 @@ def test_show_starts_from_a_runs_boxes_above_the_gate_and_shows_a_band_as_hints(
     assert [b["score"] for b in frame["start"]] == [0.8]
     assert [b["score"] for b in frame["labels"][f"hints_sam3_{sam.id[-4:]}_0_3_to_0_5"]] == [0.4]
     assert sent["info"] == {"frames": frames.id, "labels": [sam.id], "label_scores": [0.3, 0.5],
-                            "start_from": sam.id, "start_above": 0.5, "start_where": None}
+                            "start_from": sam.id, "start_above": 0.5, "start_where": None, "clip_seconds": None}
 
 
 def test_show_starts_only_from_boxes_passing_start_where(
@@ -285,17 +287,18 @@ def test_annotate_refuses_a_view_that_doesnt_name_its_frame_set(
         human.annotate(m, frames, view="check", field="checked", who="nic")
 
 
-def test_a_crowd_box_removes_the_boxes_inside_it(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_crowd_box_keeps_the_people_drawn_inside_it(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch,
+                                                      capsys: pytest.CaptureFixture[str]) -> None:
+    """D-34 as changed 2026-12-06: a person drawn inside a crowd is one the person could tell apart."""
     crowd = {"class": "crowd", "xywh": [0.0, 0.0, 0.5, 0.5]}
     inside = {"class": "person", "xywh": [0.1, 0.1, 0.1, 0.1]}
-    mostly_in = {"class": "person", "xywh": [0.35, 0.1, 0.2, 0.1]}  # three quarters inside: removed
-    mostly_out = {"class": "person", "xywh": [0.45, 0.1, 0.2, 0.1]}  # a quarter inside: kept
+    mostly_in = {"class": "person", "xywh": [0.35, 0.1, 0.2, 0.1]}  # three quarters inside
+    mostly_out = {"class": "person", "xywh": [0.45, 0.1, 0.2, 0.1]}  # a quarter inside
     monkeypatch.setattr(VIEWER_MODULE, "run_job", _fake_dump(frames, [[crowd, inside, mostly_in, mostly_out]]))
     run = human.annotate(m, frames, view="pilot", field="drawn", who="nic")
     df = run.instances().df()
-    assert sorted(df["class"].unique()) == ["crowd", "person"]
-    assert len(df) == 12  # 6 frames: the crowd box and the box mostly outside it
-    assert df[df["class"] == "person"]["x0"].tolist() == pytest.approx([0.45] * 6)
+    assert len(df) == 24 and (df["class"] == "person").sum() == 18  # 6 frames, every box kept
+    assert "12 boxes inside a 'crowd' box kept" in capsys.readouterr().out
 
 
 def test_the_ignore_class_is_named_by_the_caller(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -304,6 +307,53 @@ def test_the_ignore_class_is_named_by_the_caller(m: Master, frames: Run, monkeyp
     inside = {"class": "forklift", "xywh": [0.1, 0.1, 0.1, 0.1]}
     monkeypatch.setattr(VIEWER_MODULE, "run_job", _fake_dump(frames, [[unsure, inside]]))
     run = human.annotate(m, frames, view="pilot", field="drawn", who="nic", crowd_class="unsure")
-    assert run.config["crowd_class"] == "unsure" and run.instances().df()["class"].tolist() == ["unsure"] * 6
+    assert run.config["crowd_class"] == "unsure" and len(run.instances().df()) == 12
     kept = human.annotate(m, frames, view="pilot", field="drawn", who="nic", crowd_class=None)
     assert kept.config["crowd_class"] is None and len(kept.instances().df()) == 12
+
+
+def test_show_puts_lines_in_a_layer_and_a_clip_beside_each_frame(
+    m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Track paths as read-only lines; each frame grouped with a clip around it, cut from the media."""
+    sent: dict = {}
+    monkeypatch.setattr(VIEWER_MODULE, "run_job", lambda _d, spec: sent.update(json.loads(spec.read_text())))
+    videos = m.sql("""SELECT s.media_id, s.frame_idx FROM frame_sets s JOIN media d USING (media_id)
+                      WHERE s.run_id = ? AND d.n_frames > 1""", [frames.id]).fetchall()
+    images = m.sql("""SELECT s.media_id, s.frame_idx FROM frame_sets s JOIN media d USING (media_id)
+                      WHERE s.run_id = ? AND d.n_frames = 1""", [frames.id]).fetchall()
+    assert videos and not images, "the fixture draws video frames only; a clip of an image is refused"
+    mid, idx = videos[0]
+    line = {"media_id": mid, "frame_idx": idx, "label": "track 3", "points": [[0.1, 0.9], [0.2, 0.8]]}
+    viewer.show(m, frames, name="check", draw="checked", lines={"paths": [line]}, clip_seconds=0.5)
+
+    assert "lines_paths" in sent["label_fields"] and sent["info"]["clip_seconds"] == 0.5
+    (frame,) = [f for f in sent["frames"] if (f["media_id"], f["frame_idx"]) == (mid, idx)]
+    assert frame["lines"] == {"lines_paths": [{"label": "track 3", "points": [[0.1, 0.9], [0.2, 0.8]]}]}
+    assert all(Path(f["clip"]).is_file() for f in sent["frames"])
+    ((rate, n),) = m.sql("""SELECT (count(*) - 1) / (max(pts) - min(pts)),
+                                   count(*) FILTER (WHERE abs(pts - (SELECT pts FROM frames WHERE media_id = ? AND frame_idx = ?)) <= 0.5)
+                            FROM frames WHERE media_id = ?""", [mid, idx, mid]).fetchall()
+    assert frame["clip_meta"] == {"frames": n, "rate": pytest.approx(rate)}
+    import av
+    with av.open(frame["clip"]) as clip:
+        assert sum(1 for _ in clip.decode(video=0)) == n  # every frame within ±0.5 s, at the media's own rate
+
+
+@pytest.mark.parametrize(("kwargs", "error"), [
+    ({"lines": {"paths": [{"media_id": "x", "frame_idx": 0, "label": "t", "points": [[0, 0]]}]}}, "2\\+ points"),
+    ({"lines": {"bad name": []}}, "lines names"),
+    ({"clip_seconds": 2, "draw": None}, "clip_seconds needs a draw field"),
+])
+def test_show_refuses_bad_lines_and_clips(m: Master, frames: Run, kwargs: dict, error: str) -> None:
+    with pytest.raises(ValueError, match=error):
+        viewer.show(m, frames, **{"name": "pilot", "draw": "drawn", **kwargs})
+
+
+def test_annotate_records_who_pre_checked_the_view(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    """D-55: an AI may go first, the person reviews every frame; the run says so."""
+    monkeypatch.setattr(VIEWER_MODULE, "run_job", _fake_dump(frames, [[BOX]]))
+    run = human.annotate(m, frames, view="pilot", field="drawn", who="nic", assisted_by="gemini-4-hydrogen")
+    assert run.config["assisted_by"] == "gemini-4-hydrogen" and run.info["who"] == "nic"
+    with pytest.raises(ValueError, match="assisted_by"):
+        human.annotate(m, frames, view="pilot", field="drawn", who="nic", assisted_by=" ")

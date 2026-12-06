@@ -6,7 +6,8 @@ run: a view is a copy for looking, never data. What a person draws comes back in
 through `human.annotate`.
 
     viewer.show(m, frames, name="check", draw="checked", start_from=sam, start_above=0.5,
-                labels=[sam], label_scores=(0.3, 0.5), tags={"flagged": human.suspects(m, frames, sam)})
+                labels=[sam], label_scores=(0.3, 0.5), tags={"flagged": human.suspects(m, frames, sam)},
+                clip_seconds=2)
     #   then, in a terminal:  uv run --project src/rin/viewer fiftyone app launch check
     #   draw, and tag each frame "done" once every object on it has a box
     human.annotate(m, frames, view="check", field="checked", who="nic")
@@ -22,7 +23,7 @@ from typing import Any
 
 from rin.master import Master
 from rin.run import Run
-from rin.servants.frame_cache import cached_frames
+from rin.servants.frame_cache import cache_clips, cached_frames
 from rin.servants.launch import run_job
 
 JOB_DIR = Path(__file__).resolve().parent
@@ -42,7 +43,9 @@ def show(
     start_where: str | None = None,
     classes: list[str] | tuple[str, ...] = ("person",),
     marks: dict[str, list[dict[str, Any]]] | None = None,
+    lines: dict[str, list[dict[str, Any]]] | None = None,
     tags: dict[str, list[dict[str, Any]]] | None = None,
+    clip_seconds: float | None = None,
     replace: bool = False,
 ) -> None:
     """Build FiftyOne dataset `name` from a frame set, ordered by `rank` when it has one.
@@ -64,10 +67,18 @@ def show(
     marks:        named read-only layers of boxes that aren't a run, e.g. {"suspects":
                   human.suspects(...)}: each box {media_id, frame_idx, x0, y0, x1, y1, reason},
                   shown in field `marks_<name>` with its reason as the label.
+    lines:        named read-only layers of open lines, e.g. {"paths": ...} for where tracks went:
+                  each {media_id, frame_idx, points: [[x, y], ...] in [0, 1], label}, shown in
+                  field `lines_<name>`; lines with the same label share a colour.
     tags:         frame tags to filter on, e.g. {"flagged": human.suspects(...)}: each item
                   names a frame (media_id, frame_idx); no layer is added.
+    clip_seconds: a clip of the media from this many seconds before each frame to as many after
+                  (`cache_clips`), shown beside it: each frame becomes a group of two slices,
+                  "frame" (the still, where the person draws) and "clip". None: stills only.
     replace:      rebuild `name` if it exists. Refused by default: it may hold unsaved work.
 
+    Each frame carries `rin_rank` (its place in this order, to sort on), `rin_source` (the media's
+    folder and file name) and `rin_seconds` (its time in the media), so a person can find it.
     The dataset remembers the frame set and what it started from; `human.annotate` records them.
     """
     if not isinstance(name, str) or not NAME.match(name):
@@ -101,6 +112,15 @@ def show(
             raise ValueError(f"marks names must be letters, digits, '-' or '_', got {mark_name!r}")
         if not all(isinstance(b, dict) and {"media_id", "frame_idx", "x0", "y0", "x1", "y1", "reason"} <= b.keys() for b in boxes):
             raise ValueError(f"marks[{mark_name!r}] must be boxes with media_id, frame_idx, x0, y0, x1, y1, reason")
+    lines = dict(lines or {})
+    for line_name, items in lines.items():
+        if not isinstance(line_name, str) or not NAME.match(line_name):
+            raise ValueError(f"lines names must be letters, digits, '-' or '_', got {line_name!r}")
+        if not all(isinstance(i, dict) and {"media_id", "frame_idx", "points", "label"} <= i.keys()
+                   and len(i["points"]) >= 2 for i in items):
+            raise ValueError(f"lines[{line_name!r}] must be lines with media_id, frame_idx, label and 2+ points")
+    if clip_seconds is not None and draw is None:
+        raise ValueError("clip_seconds needs a draw field: a view with clips is for checking")
     tags = dict(tags or {})
     for tag, items in tags.items():
         if not isinstance(tag, str) or not NAME.match(tag) or tag == "done":
@@ -115,6 +135,11 @@ def show(
         ).fetchall())
     }
     sizes = dict((mid, (w, h)) for mid, w, h in m.sql("SELECT media_id, width, height FROM media").fetchall())
+    # What a person needs to find a frame in the App: where it is from (the file's folder and
+    # name) and when in it (seconds).
+    where = {(mid, idx): ("/".join(Path(path).parts[-2:]), pts) for mid, idx, path, pts in m.sql(
+        """SELECT s.media_id, s.frame_idx, d.path, f.pts FROM frame_sets s JOIN media d USING (media_id)
+           JOIN frames f USING (media_id, frame_idx) WHERE s.run_id = ?""", [frames.id]).fetchall()}
     if label_scores is None:
         fields = {run.id: f"run_{run.step.replace('.', '_')}_{run.id[-4:]}" for run in labels}
     else:  # a hint layer says what it is: whose boxes, which scores
@@ -138,6 +163,13 @@ def show(
             layers[key][field].append(
                 {"class": b["reason"], "score": None, "xywh": [b["x0"], b["y0"], b["x1"] - b["x0"], b["y1"] - b["y0"]]}
             )
+    paths: dict[tuple[str, int], dict[str, list[dict[str, Any]]]] = {key: {f"lines_{n}": [] for n in lines} for key in order}
+    for line_name, items in lines.items():
+        for i in items:
+            key = (i["media_id"], i["frame_idx"])
+            if key not in paths:
+                raise ValueError(f"lines[{line_name!r}] has a line on {key}, which isn't in {frames.id}")
+            paths[key][f"lines_{line_name}"].append({"label": i["label"], "points": [list(map(float, p)) for p in i["points"]]})
     frame_tags: dict[tuple[str, int], list[str]] = {key: [] for key in order}
     for tag, items in tags.items():
         for key in sorted({(i["media_id"], i["frame_idx"]) for i in items}):
@@ -150,20 +182,33 @@ def show(
             start[key].append(box)
 
     images = sorted(cached_frames(m, frames), key=lambda t: order[(t[0], t[1])])
+    clips = {} if clip_seconds is None else {(mid, i): str(p) for mid, i, p in cache_clips(m, list(order), clip_seconds)}
+    clip_meta: dict[tuple[str, int], dict[str, float]] = {}
+    if clip_seconds is not None:  # what the App needs to play a clip: its rate and length, from the store
+        for mid, idx, n, rate in m.sql("""
+                SELECT s.media_id, s.frame_idx, count(*), any_value(r.rate)
+                FROM frame_sets s JOIN frames c USING (media_id, frame_idx)
+                JOIN frames f ON f.media_id = s.media_id AND abs(f.pts - c.pts) <= ?
+                JOIN (SELECT media_id, (count(*) - 1) / (max(pts) - min(pts)) AS rate FROM frames GROUP BY media_id) r
+                  ON r.media_id = s.media_id
+                WHERE s.run_id = ? GROUP BY s.media_id, s.frame_idx""", [clip_seconds, frames.id]).fetchall():
+            clip_meta[(mid, idx)] = {"frames": n, "rate": rate}
     spec = {
         "command": "load", "name": name, "replace": replace, "draw_field": draw, "classes": classes,
-        "label_fields": sorted([*fields.values(), *(f"marks_{n}" for n in marks)]),
+        "label_fields": sorted([*fields.values(), *(f"marks_{n}" for n in marks), *(f"lines_{n}" for n in lines)]),
         "info": {
             "frames": frames.id, "labels": [run.id for run in labels], "label_scores": label_scores,
             "start_from": start_from.id if start_from is not None else None,
             "start_above": start_above if start_from is not None else None,
-            "start_where": start_where,
+            "start_where": start_where, "clip_seconds": clip_seconds,
         },
         "frames": [
-            {"path": str(path), "media_id": media_id, "frame_idx": idx,
+            {"path": str(path), "media_id": media_id, "frame_idx": idx, "rank": order[(media_id, idx)],
+             "source": where[(media_id, idx)][0], "seconds": round(where[(media_id, idx)][1], 2),
              "width": sizes[media_id][0], "height": sizes[media_id][1],
              "labels": layers[(media_id, idx)], "start": start[(media_id, idx)],
-             "tags": frame_tags[(media_id, idx)]}
+             "lines": paths[(media_id, idx)], "tags": frame_tags[(media_id, idx)],
+             "clip": clips.get((media_id, idx)), "clip_meta": clip_meta.get((media_id, idx))}
             for media_id, idx, path in images
         ],
     }
@@ -198,8 +243,9 @@ def _boxes(
 
 def drawn_boxes(name: str, field: str, out_dir: Path) -> dict[str, Any]:
     """What a person drew in `field` of FiftyOne dataset `name`: {"frames": [{media_id,
-    frame_idx, tags, boxes: [{class, xywh}]}], "info": what `show` built it from,
-    "fiftyone": version}. Boxes are [0, 1], x y w h."""
+    frame_idx, tags, boxes: [{class, xywh}], modified_at}], "info": what `show` built it from,
+    "fiftyone": version}. Boxes are [0, 1], x y w h. `modified_at` (ISO time, UTC) is the frame's
+    last change, a box or a tag: the gaps between frames tagged done in turn are the check's pace."""
     spec_file = out_dir / "dump_spec.json"
     out = out_dir / "drawn.json"
     spec_file.write_text(json.dumps({"command": "dump", "name": name, "field": field, "out": str(out)}))

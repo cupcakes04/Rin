@@ -8,7 +8,7 @@
 flowchart LR
     A["Aim and order<br/>D-04 D-49 D-50 D-51 D-54 D-05 D-06"] --> S["Shape of the code<br/>D-01 D-02 D-03 D-07 D-15 D-18 D-22 D-23"]
     S --> DM["Data and store<br/>D-08 … D-14 D-24 … D-26 D-29"]
-    DM --> T["Truth: test sets<br/>D-13 D-27 D-30 D-32 … D-34 D-42"]
+    DM --> T["Truth: test sets<br/>D-13 D-27 D-30 D-32 … D-34 D-42 D-55"]
     T --> L["The loop's method<br/>D-17 D-28 D-31 D-36 … D-41 D-44 D-47"]
     L --> M["Milestone scope<br/>D-46 D-52 D-53"]
     P["Process<br/>D-19 D-20 D-21 D-35"]
@@ -20,7 +20,7 @@ flowchart LR
 
 **D-04 · The holy grail is the first goal.** Raw video in → frames worth labelling → labelled by teachers, checked by a person → small students, with numbers proving the selection helped. Everything else comes after it ([direction §4](direction.md#4-scope-and-order)).
 
-**D-49 · The hard part is the teacher's errors and the cost of removing them, not clever selection.** After M6: every ranking from embeddings (kcenter, k-means, per-box variety, the text shortlist) lost to random or tied with it. The one win, repeated on three concepts, is simple: frames where the teacher saw the concept, with cameras taking turns. What moved results was label quality: at 1% rarity the teacher's errors dominated, and review by group won the loss back; the hard hat passed only once each hat went to one person. So selection stays simple unless a result says otherwise, and new work aims at turning the teacher's output into labels a person can trust for the least effort. **Tracks enter here, as the unit a person checks** ([review_by_exception](ideas/review_by_exception.md#check-by-track-not-by-frame-the-user-2026-12-04-after-the-hard-hat-recheck)), **and a VLM as a judge of the teacher's boxes.** *Why:* M1–M6 went deep down one column (select → label → train) on synthetic data; this is what that column taught. The user's yes, 2026-12-05.
+**D-49 · The hard part is the teacher's errors and the cost of removing them, not clever selection.** After M6: every ranking from embeddings (kcenter, k-means, per-box variety, the text shortlist) lost to random or tied with it. The one win, repeated on three concepts, is simple: frames where the teacher saw the concept, with cameras taking turns. What moved results was label quality: at 1% rarity the teacher's errors dominated, and review by group won the loss back; the hard hat passed only once each hat went to one person. So selection stays simple unless a result says otherwise, and new work aims at turning the teacher's output into labels a person can trust for the least effort. **Tracks enter here, and a VLM as a judge of the teacher's boxes.** For a modifier (a hat on a person), the track is the unit a person checks ([review_by_exception](ideas/review_by_exception.md#check-by-track-not-by-frame-the-user-2026-12-04-after-the-hard-hat-recheck)). For presence it is context beside a per-frame check, since a box can go wrong part-way along a track and distant people can't be told apart ([measured in M7 2b](ideas/review_by_exception.md#measured-for-presence-m7-2b); the user, 2026-12-06). *Why:* M1–M6 went deep down one column (select → label → train) on synthetic data; this is what that column taught. The user's yes, 2026-12-05.
 
 **D-50 · The capability map is a tree whose leaves carry their status, and scenarios pull which leaves get work.** The branches are what a user wants out of video, the record types of the [data model](data_model.md): spatial, identity over time, actions, scenes, plus the loop itself. Each leaf says measured (real or synthetic), thin, or unknown, and links its evidence. **A leaf exists only when a scenario, a measurement or an idea file names it**; no leaf is filled because it is empty. It lives in the [research findings](../research/README.md). *Why:* the user's "periodic table" intuition. The real periodic table could predict its gaps because an underlying law said what belonged in them, and Rin has no such law, so a free tree would grow without end. Its branches come from the data model, so they aren't invented. The user preferred a tree (a mind map) over a table, 2026-12-05.
 
@@ -94,9 +94,21 @@ flowchart LR
 
 **D-33 · The checked test labels are one `human.annotate` run, started from a model's or a dataset's boxes, with suspect frames flagged.** The viewer copies boxes above a gate into the field the person edits, shows lower-scored boxes as a read-only hint layer, and flags frames where code finds a suspect (`human.suspects`: the same spot on many frames, a near-duplicate). The person checks flagged frames first, then every frame, fixes, deletes and draws, and tags each `done`. **A frame is complete when it is in that run's frame set.** *Why:* one run holds the truth. Without flags, the first check kept 99.4% of SAM3's boxes, including bags boxed as people; with them, the errors were caught ([m3_checked_test_set](../research/m3_checked_test_set/README.md)). **Lesson from M6** (audit 2026-12-04 §1.1): a check where an untagged item means "no" leaves misses that look like answers; a test check asks for an explicit answer per item, or is rechecked per object (per worker, per track).
 
-**D-34 · Ambiguous crowds are ignore regions in the test set, decided before any result.** Where a person can't tell people apart, they draw one `crowd` box instead of guessing; `person` boxes at least half inside it are removed at filing, and scoring treats it as COCO's `iscrowd`. The same holds for `unsure`. *Why:* scoring against guesses adds noise that can swamp the difference between methods. Scoring uses pycocotools, since Ultralytics' validation ignores `iscrowd`.
+**D-34 · Ambiguous crowds are ignore regions in the test set, decided before any result.** Where a person can't tell people apart, they draw one `crowd` box instead of guessing; a `person` box drawn inside it is kept, as someone the person could tell apart. Scoring treats the crowd box as COCO's `iscrowd`: a detection matching a person box counts, and the crowd box only absorbs detections that match nobody. The same holds for `unsure`. *Why:* scoring against guesses adds noise that can swamp the difference between methods. Keeping the people inside (the user, 2026-12-06; until then filing removed them): in M7's test frames, a crowd box over the far band covered 16 of Gemini's person boxes, 6 of them on tracks lasting 18–82 s, and removing them would leave the farthest people, the hardest ones, never measured ([the finding](../research/m7_test_set/README.md#2c--the-check)). Scoring uses pycocotools, since Ultralytics' validation ignores `iscrowd`.
 
 **D-42 · A dataset's own labels enter the store as a run, and are where a person's check starts, not the truth.** *Why:* Smart Spaces boxes objects hidden behind other objects ([m5_stock_teacher](../research/m5_stock_teacher/README.md)).
+
+**D-55 · A test set's check may use an AI judge, but the AI routes attention and never answers in the view; a person decides every frame.**
+- **The AI's answers go to a file, never into the view.** It judges each candidate in a file of its own, and that file is its record.
+- **How the view starts:** from SAM3's boxes above the gate (D-33).
+- **What the judge confirms:** the box stays `person`.
+- **What comes to the person blind:** any box the judge doubts (says no or unsure), any hint it says yes to, and any person it says SAM3 missed shows as `unanswered`. There is no default and the judge is hidden. Frames with one are tagged `check`.
+- **Filing:** only the person's `done` files a frame, and the run records the judge in `assisted_by`.
+- **The judge is Sonnet,** run as subagents (the user, 2026-12-06).
+
+*Why:* in the first trial, Gemini's answers were applied into the view. The person kept all of them, and seen blind reversed 25 of the 35 boxes where Sonnet disagreed. Neither judge's confident answers are a filter: where they disagreed, Gemini was right 10 times and wrong 5, Sonnet 5 and 8. But Sonnet's doubt is a signal: 17 of its 19 unsure boxes were crowds that Gemini had boxed one by one ([the blind look](../research/m7_test_set/README.md#2c--the-check)). The boxes both judges agreed on held 9 times out of 10.
+
+*Cost:* a box the judge confirms still starts as `person`, the same anchoring as D-33, measured as small. A person no model proposed is found only if the person looks for one (the clip).
 
 ### The loop's method
 
@@ -130,7 +142,7 @@ flowchart LR
 
 **D-53 · M7 runs one real scenario end to end on LTD, and M8 closes the loop on the same footage.** M7:
 1. the probe (D-52);
-2. pool, val and test split by days, with a test set checked per track rather than per frame (D-49);
+2. pool, val and test split by days, with a test set checked per frame, tracks as context (D-49);
 3. D-46's cost table, as one step;
 4. a round-1 student, scored on AP and on false alarms per idle hour, picking its checkpoint on a val built from the concept's own frames (M6's hard hat reused the Transporter's val, which was 93% one warehouse's Transporter frames; audit 2026-12-04 §1.4).
 

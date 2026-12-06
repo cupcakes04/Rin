@@ -30,11 +30,19 @@ class Layout:
         """The frame cache (D-29): decoded frames as JPEGs. Derived data, safe to delete."""
         return self.root / "frames"
 
+    @property
+    def clips(self) -> Path:
+        """Short clips around a frame, for a person to see motion (the viewer). Derived data, safe to delete."""
+        return self.root / "clips"
+
     def run_dir(self, run_id: str) -> Path:
         return self.runs / run_id
 
     def frame_file(self, media_id: str, frame_idx: int) -> Path:
         return self.frames / media_id / f"{frame_idx}.jpg"
+
+    def clip_file(self, media_id: str, frame_idx: int, seconds: float) -> Path:
+        return self.clips / media_id / f"{frame_idx}_pm{seconds:g}s.mp4"
 
     def media_file(self, relative_path: str) -> Path:
         """A media path as stored in the media table, back to a file on disk."""

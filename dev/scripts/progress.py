@@ -39,7 +39,8 @@ def write(log: Path, total: int, out: Path, running: bool) -> None:
     results = [ln for ln in lines if ln.startswith("RESULT")]
     marks = [ln for ln in lines if ln.startswith(("RESULT", "SELECTION", "THIN", "VAL"))]
     minutes = [float(x) for x in re.findall(r"\[(\d+(?:\.\d+)?) min\]", "\n".join(results))]
-    bar = next((ln for ln in reversed(lines) if any(s in ln for s in ("it/s", "%", "images/s", "frames/s"))), "")
+    bar = next((ln for ln in reversed(lines)
+                if any(s in ln for s in ("it/s", "%", "images/s", "frames/s")) or re.match(r"\[\d+/\d+\] ", ln)), "")
     # Failed: a Traceback after the last finished unit, once the job has stopped (a log a resumed run
     # appends to may hold an old one).
     failed = not running and "Traceback" in text and text.rindex("Traceback") > max(text.rfind("RESULT"), -1)
