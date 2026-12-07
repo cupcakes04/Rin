@@ -1,21 +1,5 @@
 {
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/dev/scripts/agent_hooks.py\" pre", "timeout": 10}]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/dev/scripts/agent_hooks.py\" snap", "timeout": 30}]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/dev/scripts/agent_hooks.py\" stop", "timeout": 30}]
-      }
-    ],
     "SessionStart": [
       {
         "matcher": "compact",

@@ -2,7 +2,7 @@
 
 > The handoff between sessions. The agent rewrites this file at the end of every session ([CLAUDE.md, "How we iterate"](../../CLAUDE.md#how-we-iterate)). Current truth only.
 
-**Updated:** 2026-12-07 (M7 step 4 passed; the check page is Rin's own and FiftyOne is gone; only the audit remains before the close)
+**Updated:** 2026-12-07 (M7 step 4 passed; the check page is Rin's own and FiftyOne is gone; only the outside audit, in a fresh session, remains before the close)
 
 ## Phase
 
@@ -13,7 +13,7 @@ flowchart LR
 ```
 
 ## Done
-- **M1–M6 closed**, each after its outside audit's triage. What exists and its rules: [docs/core.md](../../docs/core.md); setup: [docs/install.md](../../docs/install.md). 311 CPU tests. What was learned: the [research findings](../research/README.md), a tree of what is known with each finding graded (D-50).
+- **M1–M6 closed**, each after its outside audit's triage. What exists and its rules: [docs/core.md](../../docs/core.md); setup: [docs/install.md](../../docs/install.md). 256 CPU tests. What was learned: the [research findings](../research/README.md), a tree of what is known with each finding graded (D-50).
 - **The direction talk (2026-12-05):** the hard part is the teacher's errors and checking, not selection (D-49); the capability map is a tree pulled by scenarios (D-50); servants, the VLM included, are built when a job pulls them (D-51); M7's footage is LTD thermal, probed first (D-52), M7 runs it end to end and M8 closes the loop on it (D-53), no more synthetic ablations unless a scenario needs them (D-54), after a [desk search](../research/m7_datasets/README.md). The inbox is ingested ([processed_2026-12-05](brainstorms/processed_2026-12-05.md)).
 - **M7 step 1, the LTD probe** ([m7_ltd_probe](../research/m7_ltd_probe/README.md)): on 300 annotated thermal frames SAM3 scores 0.70–0.84 AP50 against LTD's labels, stock 0.48–0.68; passes, LTD stays.
 - **LTD on disk (2026-12-06):** unzipped into `workspace/media/ltd/archive/`, every file matches the zip's CRC, zip deleted. It is 2-minute clips every 28 minutes, not continuous footage, so the seeking and frame-cache rows don't fire ([heavy_data](heavy_data.md#ltd-thermal-m7)).
@@ -28,15 +28,13 @@ flowchart LR
      - every student beats stock, from 25 frames up: 0.79–0.82 AP50 at 25, 0.92 at 500, against 0.608; at night 0.93 against 0.36;
      - people in turns is ahead +0.03 to +0.05 up to 100 frames, level from 250;
      - on idle clips it raises 8.7 judged false alarms per idle hour against random's 0 (D-41), so at 500 frames random in turns is the better student for this camera.
-2. **The check page is Rin's own (D-16), and FiftyOne is gone** (2026-12-07): `rin.check` (`check.prepare`, `check.serve`, `python -m rin.check serve NAME`) with `human.annotate(m, frames, check=..., who=...)`; [docs/core.md](../../docs/core.md). 26 tests in `dev/tests/test_check.py`; 311 in all pass. Removed: `src/rin/viewer`, `test_viewer.py`, `fiftyone_mongod.sh`, `tiles_fo.py`, install.md's FiftyOne section. Research scripts from M3–M7 that built FiftyOne views no longer run (D-16's cost). A demo check on the 312 test frames is `demo_m7` (SAM3's boxes, open, ±2 s clips). M7 has no debt left to fix.
-3. **Then M7's outside audit** ([dev/audit.md](../audit.md), the user runs it), the triage, and the close. Then M8, chosen from the scenarios (below).
-4. **The agent-work guard (D-61)** is live: `dev/scripts/agent_hooks.py` in `.claude/settings.json`, 56 tests. From M8, the plan marks the in-milestone audit step.
+2. **The check page is Rin's own (D-16), and FiftyOne is gone** (2026-12-07): `rin.check` (`check.prepare`, `check.serve`, `python -m rin.check serve NAME`) with `human.annotate(m, frames, check=..., who=...)`; [docs/core.md](../../docs/core.md). 26 tests in `dev/tests/test_check.py`; 256 in all pass. Removed: `src/rin/viewer`, `test_viewer.py`, `fiftyone_mongod.sh`, `tiles_fo.py`, install.md's FiftyOne section. Research scripts from M3–M7 that built FiftyOne views no longer run (D-16's cost). The user tried it on the 312 test frames (`demo_m7`) and it works. M7 has no debt left to fix.
+3. **Then M7's outside audit**, in a fresh session ([dev/audit.md](../audit.md), the user runs it), the triage, and the close. Then M8, chosen from the scenarios (below).
+4. **No code guard (D-61, the user's call, 2026-12-07):** the hard rules are the agent's to keep; only the compaction hook stays (`dev/scripts/agent_hooks.py`). From M8, the plan marks the in-milestone audit step.
 
 ## Waiting on the user
 - **M8 now leans S2** after the 2026-12-07 brainstorm ([processed](brainstorms/processed_2026-12-07.md)): S2 is Rin's on-the-spot mode (D-59), so it exercises live use, storing for the loop and the hand-off together. Decisions (D-58) and the robotics boundary with the FYP (D-60) were agreed the same day; active collection waits for the FYP's thesis ([active_collection](ideas/active_collection.md)).
 - **Settle the scenario list** ([direction](direction.md#what-the-product-should-do-the-scenarios), S1–S7, drafted from the ideas and v1's ambition). The user owns it (D-56). Then M8 is chosen from it (D-57). Two candidates: S2 (point and track live, handing off to the edge), and the judge ladder for training labels, S3 with S1 on LTD (Sonnet, then a local Qwen3-VL or Gemma 4 judging box tubelets, scored first on the 312 checked frames; [review_by_exception](ideas/review_by_exception.md#the-training-pool-a-judge-ladder-taught-by-the-checked-set-the-user-2026-12-07)).
-- **Delete `~/.fiftyone`** when you like (309 MB): FiftyOne's database of the old views. Every check in it is filed as a run; nothing in Rin reads it now. Your call, since it held your work before filing.
-- **Try the check page once** (`demo_m7`, steps in chat), so the generalised page is confirmed on real frames before the next check needs it.
 - **Commit:** since `cbda2f8`: step 4's write-up (`dev/research/m7_students/`: README, `curve.png`, `idle_check.py`, `matched.py`, `plot.py`, `report.py`, `strict.py`; `dev/research/README.md`); the check page (`src/rin/check/` new, `src/rin/human/annotate.py`, `src/rin/__init__.py`, `src/rin/store/layout.py`, `dev/tests/test_check.py` new, `dev/tests/test_curate.py`; deleted `src/rin/viewer/`, `dev/tests/test_viewer.py`, `dev/scripts/fiftyone_mongod.sh`, `dev/scripts/tiles_fo.py`); docs (`docs/core.md`, `docs/install.md`); notes (`decisions.md` D-16 and D-33, `milestones/M7.md`, `milestones/README.md`, `ideas/embedding_uses.md`, `state.md`).
 
 ## Vendor feature requests (to the user)
@@ -50,5 +48,5 @@ None open.
 - If `nvidia-smi` shows GPU memory in use that no process holds (WSL hides the process list), it is memory a crashed WSL GPU job leaked: `wsl --shutdown` in PowerShell frees it (2026-12-01: 13.4 GB).
 - Core environment: `uv sync`; tests: `uv run pytest`. Job environments: `uv sync --locked --project src/rin/servants/<dinov3|gemma|sam3|yolo>`. DINOv3's model commit: `ea8dc2863c51be0a264bab82070e3e8836b02d51`.
 - M4's runs (the MEVA gym) are listed in [m4_selection](../research/m4_selection/README.md).
-- M7's test set (a person's work): **checked truth `20261207-004943-human.annotate-3c62`**, all 312 frames (it supersedes the 0–150 filing `c27b` and the 0–38 ones). Also the blind look, `20261206-154039-research.m7_dispute-e76c` (answers in `workspace/research/m7_test_set/dispute_answers.json`). The quick page's answers are in `workspace/research/m7_test_set/quick/`, and Sonnet's answers and the snapshots are in `workspace/research/m7_test_set/`. FiftyOne's own database (`~/.fiftyone`, 309 MB, the view `m7_test_check` among others) is no longer read by anything; everything in it that mattered is filed.
-- `workspace/store` holds a person's work (the test sets, the pilot, the crops): never delete it to start over; back it up with `dev/scripts/backup_human_runs.sh`. Only its caches, `store/frames/` and `store/clips/`, are safe to delete.
+- M7's test set (a person's work): **checked truth `20261207-004943-human.annotate-3c62`**, all 312 frames (it supersedes the 0–150 filing `c27b` and the 0–38 ones). Also the blind look, `20261206-154039-research.m7_dispute-e76c` (answers in `workspace/research/m7_test_set/dispute_answers.json`). The quick page's answers are in `workspace/research/m7_test_set/quick/`, and Sonnet's answers and the snapshots are in `workspace/research/m7_test_set/`. FiftyOne's database was deleted on the user's yes (2026-12-07), after everything in it was filed.
+- `workspace/store` holds a person's work (the test sets, the pilot, the crops): never delete it to start over, and delete a person's work only on the user's yes; back it up with `dev/scripts/backup_human_runs.sh`. Only its caches, `store/frames/` and `store/clips/`, are safe to delete.

@@ -192,12 +192,12 @@ flowchart LR
 
 **D-35 · An audit's deferred findings live in parked debt, not in the report.** At triage, each finding kept for later becomes one parked-debt row (what, trigger, link). *Why:* milestone starts read parked debt only, never old reports.
 
-**D-61 · Checking the agent's work: code for the hard rules, audits for intent, no per-turn LLM verifier.**
-- **Hard rules** (git writes, `vendors/`, `dev/rin_v1/`, deleting a person's work in `workspace/store`) are enforced by code: a PreToolUse hook refuses them, and a check at the end of each turn compares what changed on disk against a snapshot taken when the user's message arrived, since Bash can write files around the hook.
+**D-61 · Checking the agent's work: audits for intent, the hard rules held by the agent, no per-turn verifier.**
+- **Hard rules** (git writes, `vendors/`, `dev/rin_v1/`, deleting a person's work in `workspace/store` without the user's yes) are the agent's to keep ([CLAUDE.md, Rules](../../CLAUDE.md#rules)); no code guard enforces them. A guard (a PreToolUse hook plus an end-of-turn snapshot check) ran for a day and was removed on the user's call: in that time it refused one deletion of a practice check and one edit whose text only mentioned `rm`, and flagged the user's own commits twice, but caught no slip by the agent.
 - **Intent** is checked by the outside audit, now also inside the milestone: the agent marks the step where a wrong assumption costs most, and stops there for the user to run it ([CLAUDE.md, Audits](../../CLAUDE.md#how-we-iterate)).
-- **After compaction,** a hook re-injects the current intent (state.md's Next, the running step's question, its scenario), since a summarised session loses nuance first.
+- **After compaction,** a hook re-injects the current intent (state.md's Next and Waiting, the running milestone's head), since a summarised session loses nuance first.
 
-*Why:* a fresh-context LLM checking each turn's claims against the repo costs tokens on every check, shares the agent's blind spots, and checks claims, not intent; drift here got expensive over days (M3 and M4 reopened after their audits; M7's 6 h curve planned before steps 2–3 measured anything), not within a turn. Code checks cost no tokens and can't guess. *Cost:* a false claim in chat that never reaches a file is caught only by the user. The user's yes, 2026-12-07.
+*Why:* a fresh-context LLM checking each turn's claims costs tokens on every check, shares the agent's blind spots, and checks claims, not intent; drift here got expensive over days (M3 and M4 reopened after their audits; M7's 6 h curve planned before steps 2–3 measured anything), not within a turn. *Cost:* a slip on a hard rule is caught only by the user (`git status`, and `dev/scripts/backup_human_runs.sh` for a person's work). The user's calls, 2026-12-07.
 
 ## Proposed
 
