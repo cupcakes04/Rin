@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rin check</title>
+<style>
+  :root { --bg: #111418; --panel: #1b2027; --text: #e6e9ee; --muted: #9aa4b2; --open: #ffd23f; --accent: #3ddc84; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  #top { display: flex; gap: 16px; align-items: baseline; padding: 8px 16px; background: var(--panel); flex-wrap: wrap; }
+  #top b { font-size: 16px; }
+  #status { color: var(--muted); }
+  #msg { color: var(--open); font-weight: 600; }
+  #main { display: flex; gap: 16px; padding: 12px 16px; align-items: flex-start; flex-wrap: wrap; }
+  canvas#frame { display: block; cursor: crosshair; background: #000; }
+  #side { display: flex; flex-direction: column; gap: 8px; width: 576px; max-width: 100%; }
+  #vidWrap { position: relative; }
+  video { display: block; background: #000; }
+  canvas#vover { position: absolute; left: 0; top: 0; pointer-events: none; }
+  #legend span { display: inline-block; margin-right: 12px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+  #help { color: var(--muted); }
+  #help kbd { background: #2a313b; border-radius: 3px; padding: 0 4px; color: var(--text); font: 12px ui-monospace, monospace; }
+  #bar { height: 6px; background: #2a313b; border-radius: 3px; overflow: hidden; }
+  #bar div { height: 100%; background: var(--accent); width: 0; }
+</style>
+</head>
+<body>
+<div id="top"><b id="title">Rin check</b><span id="status"></span><span id="msg"></span></div>
+<div id="main">
+  <canvas id="frame" width="960" height="720"></canvas>
+  <div id="side">
+    <div id="vidWrap"><video id="vid" width="576" height="432" muted loop autoplay playsinline></video>
+      <canvas id="vover" width="576" height="432"></canvas></div>
+    <div id="bar"><div></div></div>
+    <div id="legend"></div>
+    <div id="help"></div>
+  </div>
+</div>
+<script>
+"use strict";
+// Served by rin.check: /data gives the task (classes, frames, their starting boxes, marks, lines) and the answers so far.
+const W = 960, VW = 576, HANDLE = 6, OPEN = "open", GONE = "gone";
+const CLASS_COLORS = ["#3ddc84", "#ff9f1c", "#c77dff", "#00bbf9", "#f15bb5", "#9ef01a"];
+const CROWD_COLOR = "#4ea1ff", OPEN_COLOR = "#ffd23f", GONE_COLOR = "#ff5c5c", MARK_COLOR = "#e6e9ee";
+const PATH_COLORS = ["#ff9f1c", "#c77dff", "#2ec4b6", "#f15bb5", "#9ef01a", "#00bbf9"];
+const canvas = document.getElementById("frame"), ctx = canvas.getContext("2d");
+const vid = document.getElementById("vid"), vover = document.getElementById("vover"), vctx = vover.getContext("2d");
+let task, frames = [], answers = {}, i = 0, boxes = [], history = [], img = new Image(), H = 720, VH = 432;
+let zoom = 1, ox = 0, oy = 0, hover = -1, sel = -1, drag = null, showPaths = true, hide = false, slow = false;
+let COLOR = {}, CYCLE = {}, KEYS = {}, crowd = null;
+
+function msg(t) { document.getElementById("msg").textContent = t || ""; }
+const toScreen = (x, y) => [(x - ox) * zoom * W, (y - oy) * zoom * H];
+const toNorm = (sx, sy) => [sx / (zoom * W) + ox, sy / (zoom * H) + oy];
+function shareInside([ax, ay, aw, ah], [bx, by, bw, bh]) {
+  const w = Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx)), h = Math.max(0, Math.min(ay + ah, by + bh) - Math.max(ay, by));
+  return aw * ah > 0 ? w * h / (aw * ah) : 0;
+}
+// An open box mostly inside an ignore box is answered by it (D-34): drawn faint, dropped on approval.
+const settled = (b, list) => crowd !== null && b.class === OPEN &&
+  list.some(c => c.class === crowd && shareInside(b.xywh, c.xywh) >= task.inside_crowd);
+const openOf = list => list.filter(b => b.class === OPEN && !settled(b, list)).length;
+const open = () => openOf(boxes);
+const clamp01 = v => Math.min(1, Math.max(0, v));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function setup() {
+  crowd = task.crowd_class;
+  const answerable = [...task.classes, ...(crowd ? [crowd] : [])];
+  task.classes.forEach((c, k) => { COLOR[c] = CLASS_COLORS[k % CLASS_COLORS.length]; });
+  if (crowd) COLOR[crowd] = CROWD_COLOR;
+  COLOR[OPEN] = OPEN_COLOR; COLOR[GONE] = GONE_COLOR;
+  CYCLE[OPEN] = task.classes[0];
+  answerable.forEach((c, k) => { CYCLE[c] = k + 1 < answerable.length ? answerable[k + 1] : GONE; });
+  CYCLE[GONE] = task.classes[0];
+  answerable.forEach((c, k) => { KEYS[String(k + 1)] = c; });
+  KEYS.p = task.classes[0];
+  if (crowd) KEYS.c = crowd;
+  const removeKey = String(answerable.length + 1);
+  KEYS[removeKey] = GONE;
+  const sw = (c, text) => `<span><i class="sw" style="background:${c}"></i>${text}</span>`;
+  document.getElementById("legend").innerHTML = sw(OPEN_COLOR, "open: answer it" + (crowd ? ` (faint: inside a ${esc(crowd)}, already answered)` : "")) +
+    answerable.map(c => sw(COLOR[c], esc(c))).join("") + sw(GONE_COLOR, "not this (removed)") + sw("#fff", "selected");
+  const kbd = k => `<kbd>${k}</kbd>`;
+  document.getElementById("help").innerHTML =
+    `<b>Boxes:</b> right-click to cycle ${[OPEN, ...answerable, "not this"].map(esc).join(" → ")} → ${esc(task.classes[0])}. ` +
+    `Left-click to select (drag a corner to resize, drag inside to move), ${kbd("Esc")} deselect. ` +
+    `Keys on the selected box, else the one under the cursor: ` +
+    answerable.map((c, k) => `${kbd(k + 1)}${k === 0 ? "/" + kbd("P") : c === crowd ? "/" + kbd("C") : ""} ${esc(c)}`).join(", ") +
+    `, ${kbd("Del")}/${kbd("X")}/${kbd(removeKey)} remove. ` +
+    `Drag on empty space to draw a missed ${esc(task.classes[0])}` + (crowd ? ` (${kbd("Shift")}-drag: a ${esc(crowd)})` : "") + `.<br>` +
+    `<b>Frame:</b> ${kbd("Space")} approve and next · ${kbd("D")}/${kbd("→")} next, approving a frame with no open box · ` +
+    `${kbd("A")}/${kbd("←")} back · ${kbd("Z")} undo · ${kbd("N")} next frame with an open box · ${kbd("M")} next frame with a mark<br>` +
+    `<b>View:</b> wheel to zoom at the cursor, middle-drag to pan, ${kbd("R")} reset · hold ${kbd("H")} to hide boxes · ` +
+    `${kbd("T")} lines on or off · ${kbd("S")} clip at half speed<br>` +
+    `A box is about this frame: a hidden object gets no box, a partly hidden one is boxed where visible.`;
+}
+
+async function load() {
+  const d = await (await fetch("/data")).json();
+  task = d.task; frames = task.items; answers = d.answers;
+  setup();
+  i = Math.max(0, frames.findIndex(f => !(answers[f.rank] && answers[f.rank].approved_at)));
+  show();
+}
+
+function show() {
+  const f = frames[i], a = answers[f.rank];
+  boxes = JSON.parse(JSON.stringify(a ? a.boxes : f.boxes));
+  history = []; zoom = 1; ox = 0; oy = 0; hover = -1; sel = -1; msg("");
+  H = Math.round(W * f.height / f.width); VH = Math.round(VW * f.height / f.width);
+  canvas.height = H; vid.height = VH; vover.height = VH;
+  img = new Image(); img.onload = draw; img.src = "/image/" + f.rank;
+  document.getElementById("vidWrap").style.display = f.has_clip ? "" : "none";
+  if (f.has_clip) { vid.src = "/clip/" + f.rank; vid.playbackRate = slow ? 0.5 : 1; vid.play().catch(() => {}); }
+  else vid.removeAttribute("src");
+  draw();
+}
+
+function openIn(f) { const a = answers[f.rank]; return openOf(a ? a.boxes : f.boxes); }
+function nextWhere(test) {
+  for (let d = 1; d <= frames.length; d++) { const j = (i + d) % frames.length; if (test(frames[j], j)) return j; }
+  return -1;
+}
+
+function status() {
+  const f = frames[i], approved = Object.values(answers).filter(a => a.approved_at).length;
+  const done = answers[f.rank] && answers[f.rank].approved_at;
+  document.getElementById("title").textContent = `${task.name} · frame ${f.rank + 1} of ${frames.length}` + (done ? " · approved" : "");
+  document.getElementById("status").textContent =
+    `${f.source} at ${f.seconds} s · approved ${approved} · open boxes here: ${open()} · ` +
+    `frames with open boxes: ${frames.filter((g, j) => j === i ? open() : openIn(g)).length}` +
+    (f.marks.length ? ` · marks here: ${f.marks.length}` : "") + (zoom > 1 ? ` · zoom ${zoom.toFixed(1)}×` : "");
+  document.querySelector("#bar div").style.width = (100 * approved / frames.length) + "%";
+}
+
+function screenBox(xywh) { const [sx, sy] = toScreen(xywh[0], xywh[1]); return [sx, sy, xywh[2] * zoom * W, xywh[3] * zoom * H]; }
+const corners = ([sx, sy, sw, sh]) => [[sx, sy], [sx + sw, sy], [sx, sy + sh], [sx + sw, sy + sh]];
+
+function drawBox(c, b, k, [sx, sy, sw, sh], thin) {
+  c.save();
+  const faint = settled(b, boxes);
+  if (faint) c.globalAlpha = 0.35;
+  c.strokeStyle = COLOR[b.class]; c.lineWidth = thin ? 1.5 : (k === hover || k === sel ? 3.5 : 2);
+  if (b.class === crowd || b.class === GONE) c.setLineDash([6, 4]);
+  c.strokeRect(sx, sy, sw, sh);
+  if (b.class === OPEN && !thin && !faint) { c.fillStyle = "rgba(255,210,63,0.15)"; c.fillRect(sx, sy, sw, sh); }
+  if (!thin && task.classes.length > 1 && task.classes.includes(b.class)) {
+    c.fillStyle = COLOR[b.class]; c.font = "11px system-ui"; c.fillText(b.class, sx, sy - 3);
+  }
+  if (k === sel && !thin) {
+    c.setLineDash([]); c.strokeStyle = "#fff"; c.lineWidth = 1; c.strokeRect(sx - 2, sy - 2, sw + 4, sh + 4);
+    c.fillStyle = "#fff";
+    corners([sx, sy, sw, sh]).forEach(([hx, hy]) => c.fillRect(hx - HANDLE / 2, hy - HANDLE / 2, HANDLE, HANDLE));
+  }
+  c.restore();
+}
+
+function draw() {
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  if (img.complete && img.naturalWidth) { const [x0, y0] = toScreen(0, 0); ctx.drawImage(img, x0, y0, W * zoom, H * zoom); }
+  const f = frames[i];
+  if (showPaths && !hide) {
+    const labels = [...new Set(f.lines.map(l => l.label))];
+    f.lines.forEach(l => {
+      ctx.strokeStyle = PATH_COLORS[labels.indexOf(l.label) % PATH_COLORS.length]; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5;
+      ctx.beginPath(); l.points.forEach(([x, y], j) => { const [sx, sy] = toScreen(x, y); j ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      ctx.stroke(); ctx.globalAlpha = 1;
+    });
+  }
+  if (!hide) {
+    f.marks.forEach(mk => {
+      const [sx, sy, sw, sh] = screenBox(mk.xywh);
+      ctx.save(); ctx.strokeStyle = MARK_COLOR; ctx.globalAlpha = 0.7; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+      ctx.strokeRect(sx - 3, sy - 3, sw + 6, sh + 6); ctx.setLineDash([]);
+      ctx.fillStyle = MARK_COLOR; ctx.font = "11px system-ui"; ctx.fillText(mk.reason, sx, sy + sh + 14); ctx.restore();
+    });
+    boxes.forEach((b, k) => drawBox(ctx, b, k, screenBox(b.xywh), false));
+  }
+  if (drag && drag.mode === "draw" && drag.moved) {
+    ctx.save(); ctx.strokeStyle = drag.crowd ? COLOR[crowd] : COLOR[task.classes[0]]; ctx.setLineDash([3, 3]);
+    ctx.strokeRect(drag.x0, drag.y0, drag.x - drag.x0, drag.y - drag.y0); ctx.restore();
+  }
+  vctx.clearRect(0, 0, VW, VH);
+  if (!hide && f.has_clip) boxes.forEach((b, k) => drawBox(vctx, b, k, [b.xywh[0] * VW, b.xywh[1] * VH, b.xywh[2] * VW, b.xywh[3] * VH], true));
+  status();
+}
+
+function hit(sx, sy) {
+  const [x, y] = toNorm(sx, sy); let best = -1, area = Infinity;
+  const px = 4 / (zoom * W), py = 4 / (zoom * H);  // a few screen pixels around tiny boxes
+  boxes.forEach((b, k) => {
+    const [bx, by, bw, bh] = b.xywh;
+    if (x >= bx - px && x <= bx + bw + px && y >= by - py && y <= by + bh + py && bw * bh < area) { best = k; area = bw * bh; }
+  });
+  return best;
+}
+function handleAt(sx, sy) {  // which corner of the selected box is under the cursor: 0 tl, 1 tr, 2 bl, 3 br
+  if (sel < 0) return -1;
+  return corners(screenBox(boxes[sel].xywh)).findIndex(([hx, hy]) => Math.abs(sx - hx) <= HANDLE && Math.abs(sy - hy) <= HANDLE);
+}
+
+function remember() { history.push(JSON.stringify(boxes)); }
+function change(fn) { remember(); fn(); save(false); draw(); }
+const target = () => (sel >= 0 ? sel : hover);
+function setClass(k, cls) { if (k >= 0) change(() => { boxes[k].class = cls; }); }
+function remove(k) { if (k < 0) return; change(() => { boxes.splice(k, 1); }); sel = -1; hover = -1; draw(); }
+
+async function save(approve) {
+  const f = frames[i];
+  // "not this" boxes stay drawn while the frame is open (a right-click brings them back) but are never saved
+  const body = { rank: f.rank, approve, boxes: boxes.filter(b => b.class !== GONE && !(approve && settled(b, boxes))).map(b => ({ class: b.class, xywh: b.xywh })) };
+  const r = await fetch("/save", { method: "POST", body: JSON.stringify(body) });
+  if (!r.ok) { msg(await r.text()); return false; }
+  const now = new Date().toISOString(), prev = answers[f.rank] || {};
+  answers[f.rank] = { boxes: body.boxes, saved_at: now, approved_at: approve ? now : prev.approved_at };
+  return true;
+}
+
+canvas.addEventListener("contextmenu", e => {  // right-click: cycle the class of the box under the cursor
+  e.preventDefault();
+  const k = hit(e.offsetX, e.offsetY);
+  if (k >= 0) setClass(k, CYCLE[boxes[k].class]);
+});
+canvas.addEventListener("mousedown", e => {
+  const sx = e.offsetX, sy = e.offsetY;
+  if (e.button === 1) { e.preventDefault(); drag = { mode: "pan", x: sx, y: sy, ox, oy }; return; }
+  if (e.button !== 0) return;
+  const h = handleAt(sx, sy), k = hit(sx, sy);
+  if (h >= 0) drag = { mode: "resize", corner: h, start: boxes[sel].xywh.slice(), moved: false };
+  else if (k >= 0) drag = { mode: "move", k, x0: sx, y0: sy, start: boxes[k].xywh.slice(), moved: false };
+  else drag = { mode: "draw", x0: sx, y0: sy, x: sx, y: sy, moved: false, crowd: e.shiftKey && crowd !== null };
+  if (drag.mode === "move") sel = k;
+  if (drag.mode === "draw") sel = -1;
+  draw();
+});
+canvas.addEventListener("mousemove", e => {
+  const sx = e.offsetX, sy = e.offsetY;
+  if (!drag) {
+    const h = hit(sx, sy); if (h !== hover) { hover = h; draw(); }
+    canvas.style.cursor = handleAt(sx, sy) >= 0 ? "nwse-resize" : h >= 0 ? "pointer" : "crosshair";
+    return;
+  }
+  if (drag.mode === "pan") {
+    const lim = 1 - 1 / zoom;
+    ox = Math.min(lim, Math.max(0, drag.ox - (sx - drag.x) / (zoom * W)));
+    oy = Math.min(lim, Math.max(0, drag.oy - (sy - drag.y) / (zoom * H)));
+    draw(); return;
+  }
+  if (drag.mode === "draw") { drag.x = sx; drag.y = sy; drag.moved = drag.moved || Math.hypot(sx - drag.x0, sy - drag.y0) > 4; draw(); return; }
+  if (drag.mode === "move") {
+    if (!drag.moved && Math.hypot(sx - drag.x0, sy - drag.y0) <= 3) return;
+    if (!drag.moved) { remember(); drag.moved = true; }
+    const [bx, by, bw, bh] = drag.start;
+    const dx = (sx - drag.x0) / (zoom * W), dy = (sy - drag.y0) / (zoom * H);
+    boxes[drag.k].xywh = [Math.min(1 - bw, Math.max(0, bx + dx)), Math.min(1 - bh, Math.max(0, by + dy)), bw, bh];
+    draw(); return;
+  }
+  if (drag.mode === "resize") {
+    if (!drag.moved) { remember(); drag.moved = true; }
+    const [bx, by, bw, bh] = drag.start, [x, y] = toNorm(sx, sy).map(clamp01);
+    let x0 = bx, y0 = by, x1 = bx + bw, y1 = by + bh;
+    if (drag.corner === 0 || drag.corner === 2) x0 = x; else x1 = x;
+    if (drag.corner === 0 || drag.corner === 1) y0 = y; else y1 = y;
+    boxes[sel].xywh = [Math.min(x0, x1), Math.min(y0, y1), Math.max(Math.abs(x1 - x0), 1e-4), Math.max(Math.abs(y1 - y0), 1e-4)];
+    draw();
+  }
+});
+window.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.mode === "draw" && d.moved) {
+    const [ax, ay] = toNorm(Math.min(d.x0, d.x), Math.min(d.y0, d.y)).map(clamp01);
+    const [bx, by] = toNorm(Math.max(d.x0, d.x), Math.max(d.y0, d.y)).map(clamp01);
+    if (bx > ax && by > ay) { change(() => boxes.push({ class: d.crowd ? crowd : task.classes[0], xywh: [ax, ay, bx - ax, by - ay] })); sel = boxes.length - 1; }
+  } else if ((d.mode === "move" || d.mode === "resize") && d.moved) {
+    save(false);
+  }
+  draw();
+});
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const [x, y] = toNorm(e.offsetX, e.offsetY);
+  zoom = Math.min(8, Math.max(1, zoom * (e.deltaY < 0 ? 1.25 : 0.8)));
+  ox = x - e.offsetX / (zoom * W); oy = y - e.offsetY / (zoom * H);
+  const lim = 1 - 1 / zoom; ox = Math.min(lim, Math.max(0, ox)); oy = Math.min(lim, Math.max(0, oy));
+  draw();
+}, { passive: false });
+
+function go(j) { if (j >= 0 && j < frames.length) { i = j; show(); } }
+
+window.addEventListener("keydown", async e => {
+  const k = e.key.toLowerCase();
+  if (e.repeat && k === "h") return;
+  if (k === " " || k === "enter") {
+    e.preventDefault();
+    if (open()) { msg(`${open()} box(es) still open: answer each before approving`); return; }
+    if (await save(true)) {
+      const next = frames.findIndex((f, j) => j > i && !(answers[f.rank] && answers[f.rank].approved_at));
+      if (next >= 0) go(next); else { draw(); msg("Every frame is approved. Tell the agent to file the check."); }
+    }
+  } else if (k === "arrowright" || k === "d") { if (!open()) await save(true); go(i + 1); }  // a clear frame is approved on the way out
+  else if (k === "arrowleft" || k === "a") go(i - 1);
+  else if (k === "n") { const n = nextWhere(f => openIn(f)); if (n >= 0) go(n); else msg("No frame has an open box"); }
+  else if (k === "m") { const n = nextWhere(f => f.marks.length); if (n >= 0) go(n); else msg("No frame has a mark"); }
+  else if (k in KEYS) { if (KEYS[k] === GONE) { e.preventDefault(); remove(target()); } else setClass(target(), KEYS[k]); }
+  else if (k === "x" || k === "delete" || k === "backspace") { e.preventDefault(); remove(target()); }
+  else if (k === "escape") { sel = -1; draw(); }
+  else if (k === "z") { if (history.length) { boxes = JSON.parse(history.pop()); sel = -1; save(false); draw(); } }
+  else if (k === "r") { zoom = 1; ox = 0; oy = 0; draw(); }
+  else if (k === "h") { hide = true; draw(); }
+  else if (k === "t") { showPaths = !showPaths; draw(); }
+  else if (k === "s") { slow = !slow; vid.playbackRate = slow ? 0.5 : 1; msg(slow ? "clip at half speed" : ""); }
+});
+window.addEventListener("keyup", e => { if (e.key.toLowerCase() === "h") { hide = false; draw(); } });
+
+load();
+</script>
+</body>
+</html>

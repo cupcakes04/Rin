@@ -20,7 +20,7 @@ flowchart LR
 | Use | What it needs from "alike" | In Rin |
 |---|---|---|
 | **Dedupe** | the same moment, give or take a little | in use: SAM3 labels 20% fewer frames. It doesn't measurably help the student: random in turns (after dedupe) at 250 frames against raw random at 500 is −0.002 AP50 [−0.035, +0.031] over test cameras ([m5_curve](../../research/m5_curve/README.md#what-it-shows)) |
-| **Explore** | anything; a person decides what the clusters mean | FiftyOne's embeddings panel: squashes the vectors to a 2-D map (UMAP), colours the dots by a field, and a lasso selects the frames behind a cluster. Its job is a person's eyes: spot clusters (cameras, scenes, lighting), outliers, label mistakes, gaps. Not built in Rin's viewer yet |
+| **Explore** | anything; a person decides what the clusters mean | FiftyOne's embeddings panel: squashes the vectors to a 2-D map (UMAP), colours the dots by a field, and a lasso selects the frames behind a cluster. Its job is a person's eyes: spot clusters (cameras, scenes, lighting), outliers, label mistakes, gaps. Not built in Rin (FiftyOne left, D-16) |
 | **Search** | one object or scene, from an example or a text | [search.md](search.md) |
 | **Coverage** | the test frames' look | which test frames have no training frame near them: a hint of where a student will fail. Not built |
 | **Pick frames** | the concept's variety | **failed in M5** on whole-frame vectors over 212 fixed cameras, raw and centred |

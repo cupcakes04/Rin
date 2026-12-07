@@ -32,8 +32,14 @@ class Layout:
 
     @property
     def clips(self) -> Path:
-        """Short clips around a frame, for a person to see motion (the viewer). Derived data, safe to delete."""
+        """Short clips around a frame, for a person to see motion (a check page). Derived data, safe to delete."""
         return self.root / "clips"
+
+    @property
+    def checks(self) -> Path:
+        """Checks in progress (D-16): what each check page shows, and the person's answers so far.
+        The answers are a person's work until `human.annotate` files them: never delete them."""
+        return self.root / "checks"
 
     def run_dir(self, run_id: str) -> Path:
         return self.runs / run_id

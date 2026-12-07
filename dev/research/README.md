@@ -18,7 +18,7 @@ mindmap
         Vest ❌ teacher, waits on a VLM
       Rare at 1% 🟡 syn
       COCO class, stock already good ✅ real, no gain
-      COCO class, odd domain: thermal 🟡 real, probe
+      COCO class, odd domain: thermal 🟡 real, one camera
       Dense and counting ❔
       Precise masks ❔
     Identity over time
@@ -42,7 +42,7 @@ mindmap
         SAM3 first, a person corrects ✅ real
         Review by group 🟡 syn
       Round 2, mining disagreements ❔ never run
-      Real footage end to end ❔ only people on MEVA
+      Real footage end to end 🟡 LTD thermal, one camera
 ```
 
 ## Findings by branch
@@ -56,6 +56,7 @@ mindmap
 | **A modifier is learned easily.** Hard hat: 25 random frames lift stock's 0.46 to 0.77 AP50; every other person is a free negative | ✅ syn | [m6_hat_curve](m6_hat_curve/README.md) |
 | **A modifier's teacher depends on the modifier.** Hard hat: SAM3 "hard hat" + a placement rule passes (0.88/0.88). Vest: SAM3 + rule 0.79/0.75 and a concept head fail; a VLM is untried | 🟡 syn | [m6_ppe_teacher](m6_ppe_teacher/README.md) |
 | **In thermal, the teacher sees people and stock doesn't**: on LTD's own (unchecked) labels SAM3 scores 0.70–0.84 AP50, stock 0.48–0.68, in every month; both fall from January to August (drift); SAM3's misses are the tiniest, most distant people in summer and fog | 🟡 real, a 300-frame probe | [m7_ltd_probe](m7_ltd_probe/README.md) |
+| **On thermal, students on the teacher's unchecked labels beat stock from 25 frames.** LTD people, 312 checked frames: stock 0.608 AP50 (0.36 at night); students 0.79–0.82 at 25 frames, 0.92 at 500 (0.93 at night), level with SAM3; every paired interval above 0 | 🟡 real, one camera | [m7_students](m7_students/README.md) |
 | **At 1% rarity the teacher's errors dominate the picks**: its false alarms don't thin out with the concept | 🟡 syn, one concept, rarity made by thinning | [m6_curve 4d](m6_curve/README.md#4d-the-rarity-arm) |
 
 ### The loop: before the teacher (the teacher's cost)
@@ -73,6 +74,7 @@ mindmap
 | Finding | Status | Evidence |
 |---|---|---|
 | **Frames where the teacher saw the concept, cameras in turns, beat random.** Forklift: 100 such frames beat random's 500. Transporter: 100 beat 500. Hard hat: 250 beat 500 by +0.019 [+0.004, +0.037]. Skipping empty frames carries most of it; turns add the rest | ✅ syn, three concepts | [m5_curve](m5_curve/README.md#what-it-shows), [m6_curve](m6_curve/README.md), [m6_hat_curve](m6_hat_curve/README.md) |
+| **On a busy real camera, picking teacher-seen frames gains only at small budgets, and costs false alarms on idle footage.** LTD people (83% of the pool has a person): +0.03 to +0.05 AP50 from 25 to 100 frames, level from 250; at 500 frames, 8.7 judged false alarms per idle hour against random's 0, since it never trains on an empty frame (D-41) | 🟡 real, one camera; idle check on one seed | [m7_students](m7_students/README.md#false-alarms-on-idle-clips-4d) |
 | **The win is per frame, not per box**: per box the picks lie close to random, so in a person's checking time the saving is smaller than "a fifth of the frames" | ✅ syn | [m5_curve](m5_curve/README.md#what-it-shows) |
 | **Rankers on embeddings lose or tie**: kcenter, k-means, centred vectors (M5), per-box variety in equal shares (M6) | ❌ syn | [m5_curve](m5_curve/README.md), [m6_curve 4c](m6_curve/README.md#4c-varied-objects-per-box) |
 | **Motion as a ranker after the teacher fails**: it ranks whatever moves most, not the concept | ❌ syn | [m5_curve](m5_curve/README.md) |
@@ -134,3 +136,4 @@ The lab notebook, by milestone.
 | [m7_datasets](m7_datasets/README.md) | Which public footage is real, long, fixed-camera and open, for a scenario Rin can run end to end? |
 | [m7_test_set](m7_test_set/README.md) | Can a person check a real-footage test set at a known cost, and how do SAM3 and stock score on it? |
 | [m7_cost](m7_cost/README.md) | On real footage, how many frames can be dropped before the teacher, and what does each cut lose? |
+| [m7_students](m7_students/README.md) | On thermal people, do students on the teacher's unchecked labels beat stock, does picking frames beat random, and what false alarms do they raise on idle footage? |

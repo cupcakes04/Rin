@@ -1,6 +1,6 @@
 # Installing Rin
 
-Rin runs on Linux (developed on WSL2 with one 16 GB GPU). This page sets up the **core environment** (the store, ingest, sampling, curation) and, in sections 6 to 10, the DINOv3 and SAM3 environments, the viewer (FiftyOne), the YOLO environment and the EmbeddingGemma 2 environment. Each model gets its own separate environment, added to this page when its servant is built.
+Rin runs on Linux (developed on WSL2 with one 16 GB GPU). This page sets up the **core environment** (the store, ingest, sampling, curation) and, in sections 6 to 9, the DINOv3 and SAM3 environments, the YOLO environment and the EmbeddingGemma 2 environment. The check page, where a person answers boxes, needs nothing beyond the core environment and a browser. Each model gets its own separate environment, added to this page when its servant is built.
 
 ## What you need first
 
@@ -92,19 +92,7 @@ Check: `src/rin/servants/sam3/.venv/bin/python -c "import torch, sam3_engine; pr
 
 The checkpoint is not downloaded by Rin: put `sam3.pt` from [facebook/sam3](https://huggingface.co/facebook/sam3) (gated: accept the licence first) in `workspace/checkpoints/sam3/`, and pass its path to `concept`.
 
-## 8. The viewer environment (FiftyOne)
-
-`viewer.show` and `human.annotate` run FiftyOne in a separate environment, defined in `src/rin/viewer/pyproject.toml`. FiftyOne keeps its datasets in MongoDB, and on Ubuntu 26.04 its `fiftyone-db` package installs without MongoDB's `mongod`. One script creates the environment and adds `mongod` (MongoDB's official Ubuntu 24.04 build, checked against its published SHA-256; no sudo):
-
-```bash
-bash dev/scripts/fiftyone_mongod.sh
-```
-
-Check: the script's last line is `db version v8.0.17`. If it says a library is missing, install that library with `apt` and run the script again. If FiftyOne later says ``Could not find `mongod` ``, run the script again: a fresh `uv sync` that reinstalls `fiftyone-db` removes the binary.
-
-Look and draw in the browser: `uv run --project src/rin/viewer fiftyone app launch <name>`, then open `http://localhost:5151`.
-
-## 9. The YOLO environment (GPU)
+## 8. The YOLO environment (GPU)
 
 `yolo.train` runs Ultralytics in a separate environment, defined in `src/rin/servants/yolo/pyproject.toml` (Ultralytics, PyTorch for CUDA 13.0). The first `train` call creates it; to create it ahead of time:
 
@@ -116,7 +104,7 @@ Check: `src/rin/servants/yolo/.venv/bin/python -c "import torch, ultralytics; pr
 
 Stock checkpoints live in `workspace/checkpoints/yolo/` (e.g. `yolo26s.pt`); pass the file to `train`. The job runs in that folder, where Ultralytics' mixed-precision check looks for `yolo26n.pt`: keep `yolo26n.pt` there, or Ultralytics downloads it into the folder on the first run.
 
-## 10. The EmbeddingGemma 2 environment (GPU)
+## 9. The EmbeddingGemma 2 environment (GPU)
 
 `gemma.embed` runs the user's engine `vendors/gemma_emb_engine` (installed editable) in a separate environment, defined in `src/rin/servants/gemma/pyproject.toml`: the engine needs `sentence-transformers` 6.1 or newer and `transformers` 5.19 or newer, which no other job shares. Fetch the engine, create the environment, and download the weights at the commit the engine pins:
 

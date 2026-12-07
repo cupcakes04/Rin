@@ -4,8 +4,8 @@
     m = Master("workspace/store")
 """
 
-from rin import core, curate, evaluate, export, human, truth, viewer
+from rin import check, core, curate, evaluate, export, human, truth
 from rin.master import Master
 from rin.run import Run
 
-__all__ = ["Master", "Run", "core", "curate", "evaluate", "export", "human", "truth", "viewer"]
+__all__ = ["Master", "Run", "check", "core", "curate", "evaluate", "export", "human", "truth"]

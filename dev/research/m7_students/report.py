@@ -4,8 +4,8 @@
     uv run python dev/research/m7_students/report.py test    # the checked test: points, per group, paired intervals (CPU)
 
 The test part reuses step 3a's bootstrap (m7_test_set/score.py): whole clips resampled, the same draw for every
-model, so differences are paired. A method's score at a budget is the mean of its seeds, per resample too, so
-its interval holds both the clips' spread and the seeds'. Writes workspace/research/m7_students/report.json.
+model, so differences are paired. A method's score at a budget is the mean of its 3 seeds, per resample too:
+the interval is the clips' spread of that mean; seed luck is averaged over 3, not resampled. Writes workspace/research/m7_students/report.json.
 """
 import json
 import random

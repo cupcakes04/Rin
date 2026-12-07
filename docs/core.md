@@ -30,8 +30,9 @@ result = module.verb(m, inputs, **that_step's_own_arguments)
 | `gemma.embed(m, frames, revision=..., image_tokens=280, batch_size=8)` | One EmbeddingGemma 2 vector per frame (kind `image`), by a GPU job on the user's engine in its own environment. A frame is an image-only item, which the model reads without a task prefix, so the vector is the same whichever task a text query later uses. `image_tokens` is one of 70, 140, 280, 560, 1120: more tokens, more detail, slower (280 embeds about 16 frames/s, 1120 about 4, on an RTX 4070 Ti SUPER). Records `embeddinggemma_engine`'s commit | `embeddings` + `embeddings.npy` |
 | `sam3.concept(m, frames, prompts={"person": "person"}, checkpoint=..., score_floor=0.1, masks=True, box="detector", images_per_session=8)` | Every instance of each class on each frame, from a text prompt (one per class), by a GPU job in SAM3's environment. Boxes in [0, 1], masks as COCO RLE counts at the media's full size. `box="detector"` stores SAM3's own box (D-36); `box="mask"` the box around the mask, which spans both pieces when a mask is split. Records the checkpoint's SHA-256 and `sam3_engine`'s commit | `instances` |
 | `boxmot.track(m, detections, tracker="bytetrack", settings={...})` | The same boxes as a detection run of one class, each with its `track_id` (unique in the run), linked by a BoxMOT tracker in a CPU job in its own environment. `settings` are the tracker's own (BoxMOT's names, e.g. ByteTrack's `track_thresh`, `min_conf`); unset ones take BoxMOT's defaults at the vendored commit, which the run records. The detections' frame set must be a steady sample (a gap over 3× the usual step is refused). A box in no track keeps a null `track_id`: with ByteTrack, a new track's first box (confirmed on its second hit) and low-score boxes it didn't need | `instances` |
-| `viewer.show(m, frames, name=..., labels=[...], label_scores=None, draw=None, start_from=None, start_above=0.5, start_where=None, classes=("person",), marks=None, lines=None, tags=None, clip_seconds=None, replace=False)` | Builds a throwaway FiftyOne dataset (D-16) from a frame set, in `rank` order: each label run's boxes as a read-only field (only a score band with `label_scores=(low, high)`), and, with `draw`, a field to draw into: empty, or holding `start_from`'s boxes above `start_above` (D-33), only those passing `start_where` when given (SQL on the instances columns plus `w_px`, `h_px`, e.g. `"class = 'forklift' AND h_px >= 32"`). `marks={"name": [box, ...]}` adds read-only layers of boxes that aren't a run (e.g. `human.suspects`), shown as `marks_<name>`; `lines={"paths": [line, ...]}` adds read-only open lines (e.g. where tracks went; `{media_id, frame_idx, points, label}`, same label same colour), shown as `lines_<name>`; `tags={"flagged": [frame, ...]}` tags frames to filter on, without a layer. `clip_seconds=s` (needs `draw`) groups each frame with a clip of the media from s before to s after it, so a person sees motion: slice `frame` (the still, drawn on) and slice `clip`. Open it with `uv run --project src/rin/viewer fiftyone app launch <name>`. Writes no run; the dataset remembers what it was built from | |
-| `human.annotate(m, frames, view=..., field=..., who=..., done_tag="done", crowd_class="crowd", assisted_by=None)` | Files the frames of a viewer dataset tagged `done` (every object on them has a box) with the boxes on them; the run's inputs name the frame set and every run the view showed or started from. Boxes on untagged frames are refused, unless the view started from a run: then untagged frames are left out, so a check can be filed part-way. A box of the ignore class `crowd_class` (`"crowd"` for people, `"unsure"` for M5's forklifts; `None` for none) keeps the boxes drawn inside it: they are people the person could tell apart (D-34). A box dragged past the image edge is clipped to it. `assisted_by` names who pre-checked the view before the person reviewed every frame (D-55), e.g. an AI. No score; the person in `who` | `frame_sets` (the finished frames), `instances` |
+| `check.prepare(m, frames, name=..., classes=("person",), crowd_class="crowd", start_from=None, start_above=0.5, start_where=None, start_open=True, marks=None, lines=None, clip_seconds=None, replace=False)` | Writes a check (D-16) for a frame set, in `rank` order, into `store/checks/<name>/task.json`: what Rin's check page shows. Frames start empty, or with `start_from`'s boxes above `start_above` (and any without a score; D-33), only those passing `start_where` when given (SQL on the instances columns plus `w_px`, `h_px`, e.g. `"class = 'forklift' AND h_px >= 32"`). With `start_open` they start open, so the person answers each (D-55); otherwise as their own class. `classes` are what a box can be, in key order; `crowd_class` is the ignore class (D-34; `"unsure"` for M5's forklifts, `None` for none). `marks` are boxes worth a second look that aren't a run (e.g. `human.suspects`), drawn thin with their reason; `lines` are open lines such as where tracks went (`{media_id, frame_idx, points, label}`, same label same colour); `clip_seconds=s` cuts a clip from s before each frame to s after, shown beside it. A check holding answers is never written again. Writes no run | |
+| `check.serve(m, name, port=8765)` | The check page, from a terminal: `uv run python -m rin.check serve NAME`, then `http://localhost:8765`. One key or click per box and one per frame: right-click cycles a box's class, left-click selects it to move or resize, a drag on empty space draws a missed one, Space approves the frame (refused while a box is open), D moves on and approves a frame with no open box. An open box at least half inside an ignore box is answered by it. Every answer is saved at once, with its time, into `answers.json` beside the task: a person's work until filed | |
+| `human.annotate(m, frames, check=..., who=..., assisted_by=None)` | Files the frames of a check that the person approved (every object on them has a box) with their boxes; frames not approved yet are left out, so a check can be filed part-way. The run's inputs name the frame set and the run the check started from; its files keep the check's task and answers with their times (the pace). A box of the ignore class keeps the boxes drawn inside it: they are people the person could tell apart (D-34). A box past the image edge is clipped to it. `assisted_by` names who pre-checked the frames before the person reviewed every one (D-55), e.g. an AI. No score; the person in `who` | `frame_sets` (the approved frames), `instances` |
 | `human.suspects(m, frames, boxes, masks=None)` | Boxes worth a second look while checking (D-33): the same spot on at least half of a camera's frames that day, or all its frames when the footage has no start time (bags, coats, chairs, people sitting still), near-duplicates on one frame, and, with `masks` (a SAM3 run), a box around a split mask, with SAM3's detector box as `suggested` when that run stored it. Returns a list of flags; writes no run | |
 | `curate.center(m, emb)` | A new embedding run: each vector minus its stream's mean vector (same kind), so the shared background drops out. Refuses a stream with a single frame (its centred vector would be zero) | `embeddings` + `embeddings.npy` |
 | `curate.random(m, frames, n=..., seed=...)` | `n` frames drawn at random, `rank` = draw order (the first k are a random k). Same seed, same frames in any store with the same files | `frame_sets` |
@@ -60,7 +61,7 @@ emb    = dinov3.embed(m, frames, model="facebook/dinov3-vitl16-pretrain-lvd1689m
 cands  = curate.dedupe(m, frames, emb, cosine_max=0.99)    # no motion filter: it drops quiet frames (D-41)
 ```
 
-Imports: `from rin import Master, core, curate, evaluate, export, human, truth, viewer` and `from rin.servants import dinov3, gemma, sam3, yolo`.
+Imports: `from rin import Master, check, core, curate, evaluate, export, human, truth` and `from rin.servants import dinov3, gemma, sam3, yolo`.
 
 ## Rules worth knowing
 
@@ -71,7 +72,7 @@ Imports: `from rin import Master, core, curate, evaluate, export, human, truth, 
 - **`media_id` comes from the file's content** (`m` + 16 hex characters of its SHA-256), so the same file gets the same id in any store.
 - **Ingest refuses:** a file already ingested, by path or by content (a copy under another name); a file outside `workspace/` (paths are stored relative to it, so store and media move together); a file whose header frame count differs from the decoded count (cut short or corrupt; AVI and MP4 only, MKV states no count); a `describe` result with unknown keys, wrong types, or a `started_at` with a timezone. All files are checked before any is decoded.
 - **Frames are decoded in one place.** `rin.media.read_frames` decodes front to back with the same decoding `probe` counts with, so frame k is always the same picture (checked on a MEVA clip: frame 4,500 is pixel-identical to ffmpeg's frame 4,500). It never seeks (seeking lands on a keyframe and counts from there, which B-frame AVIs get wrong).
-- **Servants read the frame cache, never video.** Before a servant's job starts, the frames it needs are decoded once into `store/frames/<media_id>/<frame_idx>.jpg` (JPEG quality 95). Every model sees the same pixels. Derived data: safe to delete. The viewer's clips (`clip_seconds`) are cut the same way, by the same decoder, into `store/clips/`: for a person's eyes only, also safe to delete.
+- **Servants read the frame cache, never video.** Before a servant's job starts, the frames it needs are decoded once into `store/frames/<media_id>/<frame_idx>.jpg` (JPEG quality 95). Every model sees the same pixels. Derived data: safe to delete. A check's clips (`clip_seconds`) are cut the same way, by the same decoder, into `store/clips/`: for a person's eyes only, also safe to delete.
 - **Boxes are checked when written:** inside [0, 1] with positive width and height, or the run is refused. The store clamps nothing, so a pixel-conversion bug fails loudly; only `yolo.predict` moves edges within 1e-6 of [0, 1] onto it (float32 rounding) before writing.
 - **A servant is two halves** in one folder, e.g. `src/rin/servants/dinov3/`: the caller (`__init__.py`, core environment: checks arguments, caches frames, files the run) and the job (`job.py`, its own environment from the `pyproject.toml` beside it: imports nothing from Rin, writes raw arrays). If the job fails, no run is filed. The run records the job's model revision (`checkpoint`) and library versions (`code`).
 - **A run is all or nothing.** It is written into `tmp/`, checked against the table's columns, pushed to disk (`fsync`), then moved into `runs/` in one step. A run that fails, or a hard crash, leaves nothing in `runs/`. Cached frames are written the same way.
@@ -92,12 +93,13 @@ workspace/store/
       run.json  embeddings.parquet  embeddings.npy   # vectors: float16, rows × dim
   tmp/                         # runs being written
   frames/<media_id>/<frame_idx>.jpg                  # the frame cache
-  clips/<media_id>/<frame_idx>_pm<s>s.mp4            # the viewer's clips around a frame
+  clips/<media_id>/<frame_idx>_pm<s>s.mp4            # a check's clips around a frame
+  checks/<name>/task.json  answers.json             # checks in progress: answers are a person's work until filed
 ```
 
 Each table (`media`, `frames`, `frame_sets`, `frame_scores`, `embeddings`, `instances`, `artifacts`, `metrics`, `runs`) is a DuckDB view over that table's files in every run folder, matched by column name (a column added later reads as null in older runs). Columns: [src/rin/store/schema.py](../src/rin/store/schema.py).
 
-**Don't delete the store to start over.** It will hold a person's checks and drawn boxes, which nothing rebuilds; back it up. Only `frames/` (the cache) is safe to delete.
+**Don't delete the store to start over.** It holds a person's checks and answers, which nothing rebuilds; back it up. Only `frames/` and `clips/` (the caches) are safe to delete.
 
 ## The code
 
@@ -119,9 +121,9 @@ flowchart TB
       CHK["checksum.py<br/>checkpoint SHA-256, shared"]
       LAU["launch.py<br/>start a job in its env, shared"]
     end
-    subgraph people["rin.viewer · rin.human: a person's eyes and hands"]
-      VW["viewer/__init__.py · caller<br/>viewer/job.py · FiftyOne (own env)"]
-      HU["human/annotate.py · suspects.py<br/>drawn boxes → run · boxes to look at again"]
+    subgraph people["rin.check · rin.human: a person's eyes and hands"]
+      VW["check/__init__.py · page.html<br/>a check's task, the page, its answers"]
+      HU["human/annotate.py · suspects.py<br/>approved answers → run · boxes to look at again"]
     end
     subgraph handles["handles"]
       MAS["master.py · Master<br/>the store: sql(), run(), runs(), delete()"]
@@ -146,7 +148,7 @@ flowchart TB
     EXP --> FC & WRI & MAS & DS
     EVA --> WRI & MAS
     TRU --> WRI & MAS
-    VW --> FC & LAU & MAS
+    VW --> FC & MAS
     HU --> VW & WRI & MAS
     FC --> REA & MAS
     MAS --> VIE & LAY
@@ -162,7 +164,7 @@ flowchart TB
 | `rin.master`, `rin.run` | how to find and query runs | how any step works |
 | `rin.core`, `rin.curate`, `rin.export`, `rin.evaluate`, `rin.truth` | its own step's logic (`rin.truth`: one dataset's label format) | other steps, models |
 | `rin.servants.<model>` | one model: caller and job | other servants |
-| `rin.viewer`, `rin.human` | FiftyOne as a throwaway copy; turning what a person drew into a run | models |
+| `rin.check`, `rin.human` | what a person sees and answers in the check page; turning approved answers into a run | models |
 | `rin.servants.frame_cache`, `rin.servants.launch` | which frames are cached; how a job is started in its environment | any model's inputs or outputs |
 
 Tests: `uv run pytest` (CPU only: they generate their own tiny videos and fake the servants' jobs). A test checks that importing Rin loads no model framework.
