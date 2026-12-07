@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import GRAY_STEP
+from conftest import GRAY_STEP, SIZE, make_clip
 from PIL import Image
 
 from rin import Master, Run, core, curate
@@ -37,7 +37,7 @@ def every_frame(m: Master, clips: Path) -> Run:
 
 
 def test_score_frames_measures_each_frame(m: Master, every_frame: Run) -> None:
-    run = curate.score_frames(m, every_frame, ["motion", "blur", "dark", "bright"])
+    run = curate.score_frames(m, every_frame, ["motion", "blur", "dark", "bright"], motion_gap=0.1)
     s = _scores(m, run)
     step = GRAY_STEP / 255
     for i in range(16):  # each frame is 8 gray levels from the next; the first compares with the second
@@ -48,6 +48,46 @@ def test_score_frames_measures_each_frame(m: Master, every_frame: Run) -> None:
     assert s[("still.jpg", 0, "dark")] == 1.0
     assert ("still.jpg", 0, "motion") not in s  # one frame: nothing to compare with
     assert run.config["names"] == ["motion", "blur", "dark", "bright"] and run.inputs == [every_frame.id]
+    assert run.config["motion_gap"] == 0.1
+
+
+def test_motion_over_a_fixed_gap_is_the_same_at_every_sampling_rate(m: Master, clips: Path) -> None:
+    ingest = core.ingest(m, clips, split="pool")
+    fast = _scores(m, curate.score_frames(m, core.sample(m, ingest, fps=10), ["motion"], motion_gap=0.5))
+    slow = _scores(m, curate.score_frames(m, core.sample(m, ingest, fps=2), ["motion"], motion_gap=0.5))
+    step = GRAY_STEP / 255
+    for i in (0, 5, 10, 15):  # 2 fps keeps frames 0, 5, 10, 15 of cfr.mkv
+        assert slow[("cfr.mkv", i, "motion")] == pytest.approx(fast[("cfr.mkv", i, "motion")], abs=1e-6)
+        assert slow[("cfr.mkv", i, "motion")] == pytest.approx(5 * step, abs=0.004)  # 0.5 s is 5 frames back
+    # frames 0-4 are under 0.5 s from the start: compared with the frame 0.5 s after them
+    assert fast[("cfr.mkv", 2, "motion")] == pytest.approx(5 * step, abs=0.004)
+
+
+def test_motion_needs_a_gap_and_the_gap_needs_motion(m: Master, every_frame: Run) -> None:
+    with pytest.raises(ValueError, match="motion_gap"):
+        curate.score_frames(m, every_frame, ["motion"])
+    with pytest.raises(ValueError, match="motion_gap"):
+        curate.score_frames(m, every_frame, ["motion_block"], motion_gap=0)
+    with pytest.raises(ValueError, match="only for"):
+        curate.score_frames(m, every_frame, ["dark"], motion_gap=1.0)
+
+
+def test_motion_block_sees_a_small_mover_and_ignores_a_global_shift(m: Master, every_frame: Run, clips: Path) -> None:
+    gray = _scores(m, curate.score_frames(m, every_frame, ["motion", "motion_block"], motion_gap=0.1))
+    assert gray[("cfr.mkv", 7, "motion")] > 0.02  # every pixel brightens: the mean moves
+    assert gray[("cfr.mkv", 7, "motion_block")] == pytest.approx(0.0, abs=1e-3)  # a gain shift, not a mover
+
+    def square(i: int) -> np.ndarray:  # a 4x4 white square on black, 8 px further right each frame
+        px = np.zeros((SIZE[1], SIZE[0], 3), np.uint8)
+        px[30:34, 4 + 8 * i:8 + 8 * i] = 255
+        return px
+
+    folder = clips.parent / "mover"
+    folder.mkdir()
+    make_clip(folder / "mover.mkv", [100 * i for i in range(7)], rate=10, pixels_of=square)
+    mover = core.sample(m, core.ingest(m, folder, split="pool"), fps=10)
+    s = _scores(m, curate.score_frames(m, mover, ["motion", "motion_block"], motion_gap=0.1))
+    assert s[("mover.mkv", 3, "motion_block")] > 10 * s[("mover.mkv", 3, "motion")]
 
 
 def test_score_frames_refuses_unknown_scores(m: Master, every_frame: Run) -> None:
@@ -56,7 +96,7 @@ def test_score_frames_refuses_unknown_scores(m: Master, every_frame: Run) -> Non
 
 
 def test_keep_applies_the_where_text_to_stored_scores(m: Master, every_frame: Run) -> None:
-    scores = curate.score_frames(m, every_frame, ["motion", "dark"])
+    scores = curate.score_frames(m, every_frame, ["motion", "dark"], motion_gap=0.1)
     kept = curate.keep(m, scores, where="dark < 0.5 AND motion > 0")
     df = kept.frame_set().df().merge(m.sql("SELECT media_id, path FROM media").df(), on="media_id")
     cfr = sorted(df.loc[df["path"].str.endswith("cfr.mkv"), "frame_idx"])
@@ -72,7 +112,7 @@ def test_keep_refuses_a_where_nothing_passes(m: Master, every_frame: Run) -> Non
 
 
 def test_top_ranks_frames_by_a_score_highest_first(m: Master, every_frame: Run) -> None:
-    scores = curate.score_frames(m, every_frame, ["motion", "dark"])
+    scores = curate.score_frames(m, every_frame, ["motion", "dark"], motion_gap=0.1)
     s = _scores(m, scores)
     ranked = curate.top(m, every_frame, scores, name="dark", n_max=5)
     df = ranked.frame_set().df().merge(m.sql("SELECT media_id, path FROM media").df(), on="media_id").sort_values("rank")

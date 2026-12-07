@@ -34,7 +34,7 @@ mindmap
       Before the teacher
         Dedupe ✅
         Shortlist from frame vectors ❌
-        Idle hours dropped ❔ M7
+        Idle footage dropped 🟡 real, one camera
       After the teacher
         Teacher saw it, cameras in turns ✅ syn
         Embedding rankers ❌
@@ -66,7 +66,7 @@ mindmap
 | **Whole-frame vectors on a fixed camera mostly encode the camera**: two random frames of one camera sit at cosine 0.95 | ✅ real | [m2_filters_dedupe](m2_filters_dedupe/README.md) |
 | **Dedupe at 0.99 removes copies, not a budget**: keeps 80% of M5's pool, 93–99% of busy synthetic scenes, 28–40% of quiet ones | ✅ | [m2_filters_dedupe](m2_filters_dedupe/README.md), [m5_pool](m5_pool/README.md) |
 | **A shortlist from frame vectors fails**: the best kept 64% of SAM3's Transporter frames in val's top 25%, not the 90% needed; a frame's mean vector dilutes a small object | ❌ syn | [m6_shortlist](m6_shortlist/README.md) |
-| **What idle hours cost, and what dropping them saves** | ❔ M7 (D-46) | [m7_datasets](m7_datasets/README.md) |
+| **On real footage, a motion cut before the teacher moves its budget onto people.** On 8 LTD days at 1 fps, 0.2 fps plus block motion over 1 s (≥ 0.071) spares 87.7% of frames and keeps 97% of moving appearances. At 98% kept it sends the teacher 30% fewer frames than the rate alone. At the same cost as the rate alone, it keeps 40% more frames with a person and a fifth as many empty ones, and it drops most idle clips whole. Dedupe adds little below 1 fps. It pays on still and brief appearances, which a person's look says are mostly real, small people, and it drops the quiet frames D-41 wants in the pool | 🟡 real, one camera, threshold picked on the frames it was scored on | [m7_cost](m7_cost/README.md) |
 
 ### The loop: after the teacher (which frames a person checks and a student trains on)
 
@@ -132,3 +132,5 @@ The lab notebook, by milestone.
 | [m6_hat_curve](m6_hat_curve/README.md) | The hard-hat curve: distillation and selection on a modifier |
 | [m7_ltd_probe](m7_ltd_probe/README.md) | Does SAM3 see people in LTD's thermal footage, and how does stock do? |
 | [m7_datasets](m7_datasets/README.md) | Which public footage is real, long, fixed-camera and open, for a scenario Rin can run end to end? |
+| [m7_test_set](m7_test_set/README.md) | Can a person check a real-footage test set at a known cost, and how do SAM3 and stock score on it? |
+| [m7_cost](m7_cost/README.md) | On real footage, how many frames can be dropped before the teacher, and what does each cut lose? |

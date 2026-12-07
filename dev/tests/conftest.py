@@ -24,8 +24,9 @@ VFR_STARTS_MS = [round(i * 1000 / 30) for i in range(12)] + [400 + 250 * k for k
 CFR_STARTS_MS = [100 * i for i in range(16)]
 
 
-def make_clip(path: Path, starts_ms: list[int], *, rate: int) -> Path:
-    """Lossless H.264 with frames starting at the given milliseconds (MKV keeps real timestamps)."""
+def make_clip(path: Path, starts_ms: list[int], *, rate: int, pixels_of=None) -> Path:
+    """Lossless H.264 with frames starting at the given milliseconds (MKV keeps real timestamps).
+    pixels_of(i) gives frame i's RGB pixels (SIZE); by default solid gray at GRAY_STEP * i."""
     with av.open(str(path), mode="w") as container:
         stream = container.add_stream("libx264", rate=rate)
         stream.width, stream.height = SIZE
@@ -33,7 +34,8 @@ def make_clip(path: Path, starts_ms: list[int], *, rate: int) -> Path:
         stream.codec_context.time_base = Fraction(1, 1000)
         stream.options = {"qp": "0"}
         for i, start in enumerate(starts_ms):
-            pixels = np.full((SIZE[1], SIZE[0], 3), GRAY_STEP * i, dtype=np.uint8)
+            pixels = (np.full((SIZE[1], SIZE[0], 3), GRAY_STEP * i, dtype=np.uint8) if pixels_of is None
+                      else pixels_of(i))
             frame = av.VideoFrame.from_ndarray(pixels, format="rgb24")
             frame.pts = start
             frame.time_base = Fraction(1, 1000)

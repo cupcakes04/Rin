@@ -4,6 +4,8 @@
 
 **The doubt.** Stock yolo26s already detects people in the gym well: 0.629 mAP50-95 and the best mAP50 of any model on the checked test set, while students trained on SAM3's labels gain at most 0.03 ([m4_first_curve](../../research/m4_first_curve/README.md)). Person is COCO's home turf. Tuning on a teacher should pay where the stock student is weak: a specific domain (one particular camera, an odd viewpoint), or a concept COCO doesn't have, which SAM3 can label from a text prompt. So maybe Rin's point isn't to make existing tasks better, but to bring odd, domain-specific tasks up to par.
 
+**A small generalist is not the bar** (2026-12-07): Mirage (51M parameters, open-vocabulary boxes, masks, relations, decisions on a phone) was looked at and is neither a student nor a baseline; stock yolo26s is the fairer bar. Why: [processed_2026-12-07](../brainstorms/processed_2026-12-07.md#mirage-as-looked-at).
+
 **Two directions the user sees:**
 - **Counting:** common things in volume (people per frame). Stock models already do it; selection can only refine.
 - **Rarity:** finding the rare thing in hours of footage. Random rarely hits it; selection by embedding should, and a student that starts from zero on a new concept leaves the whole range for the curve to climb.

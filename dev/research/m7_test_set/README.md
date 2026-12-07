@@ -7,7 +7,7 @@
 [split.py](split.py) (`split`, `time`, `ingest`). The draw is [split.json](split.json): every clip's split, and the days of each.
 
 - **Whole days, drawn at random within each month** (seed 0): 2 test days and 1 val day per month, the rest pool. September 2020 has one day, which goes to the pool. Every split spans both seasons.
-- **LTD's labelled clips:** the 700 clips holding one of LTD's labelled frames (May 2020 on) leave pool and val as split `ltd_labelled`, so LTD's labels give a second score on clips no student trained on. 123 of them fall on test days and stay `test`.
+- **LTD's labelled clips:** the 607 clips holding one of LTD's labelled frames (May 2020 on) leave pool and val, so LTD's labels give a second score on clips no student trained on. 577 of them become split `ltd_labelled`; the 30 on test days stay `test`. LTD ships 700 label files, but its training folders overlap.
 - **Checked before the draw:** the clips on disk and `metadata.csv` match one to one, with the same start times.
 
 | Split | Days | Clips |
@@ -141,9 +141,50 @@ Per frame with tracks as context (the user, 2026-12-06). [check.py](check.py) `v
   - Edit times are saved before tagging, in `review_2026-12-06_39-150_before_tagging.json`.
 - **Night:** only 3 of the first 12 clips are night clips. The user's view is that this matters less than it looks: in thermal, people are the bright shapes.
 
-**Filed: ranks 0–150, `20261206-180222-human.annotate-c27b`** (151 frames from 12 clips, 11 of them whole; backed up in `workspace/backups/rin_human_runs_20261206-180232.tar.gz`):
-- **What it holds:** 447 `person` boxes on 108 frames, and 136 `crowd` boxes. 254 `unanswered` boxes under crowd boxes were removed (settle.py), and none were left open.
-- **Ranks 151–311** stay routed in `m7_test_check`, unchecked.
-- **Pace per clip** (`check.py file`): a median of 0.02–0.71 min per frame across the 12 clips, 0.12–0.71 on clips with people.
-  - **It's rough:** a frame's time is its last edit, and frames the person left unchanged share the routing time, so empty and night clips read near 0.
-  - **What it counts:** checking on top of SAM3 and the router, not drawing from scratch.
+**Ranks 151–311:**
+- **151–176** were checked in FiftyOne, and the agent tagged them `done` at the user's request (edit times saved first: `review_2026-12-07_151-176_before_tagging.json`).
+- **155 and 177–311** were checked in the quick check page ([quick.py](quick.py), D-16). Answers and times are in `workspace/research/m7_test_set/quick/answers.json`.
+- **The user's report:** about 16 min for the pass, and "quality also much higher". Saved changes span 25 min of clock time.
+- **Approval mix-up:** the user moved on with D, which then didn't approve. So 108 frames with nothing left open were approved by the agent on the user's word, and each is marked as such (a copy from before: `answers_before_retro_approval_2026-12-07.json`). On 28 frames the user moved past 95 open boxes, and those were sent back. D now approves a frame that has no open box.
+
+**Filed: all 312 frames, `20261207-004943-human.annotate-3c62`** (24 clips; backed up in `workspace/backups/rin_human_runs_20261207-004949.tar.gz`). This supersedes the 0–150 filing `20261206-180222-human.annotate-c27b`, which 2d's first spread used.
+- **What it holds:** 737 `person` boxes on 199 frames, and 284 `crowd` boxes on 182 frames. 86 person boxes sit inside a crowd box and are kept (D-34).
+- **Pace per clip** (`check.py file`, the median gap between frames finished in turn):
+  - **FiftyOne, ranks 0–176:** 0.12–0.71 min per frame on clips with people.
+  - **The quick page, ranks 177–311:** 0.04–0.36 min per frame on its 11 whole clips, a median of 0.12. The clip that straddles both tools (2020-06-17 18:06, a busy summer evening) took 0.54.
+  - **What a page frame's time is:** the user's last saved change to it. A frame left as it was has no time of its own.
+- **What changed against SAM3's start** (boxes above 0.5, matched at IoU 0.5), over all 24 clips: 652 start boxes, 594 kept, 58 deleted or moved, 143 added or moved.
+
+## 2d · SAM3 and stock on the checked frames (M7 step 3a)
+
+[score.py](score.py), on all 312 checked frames (`20261207-004943-human.annotate-3c62`, 24 clips, 737 people; crowds are ignore regions), exported as `20261207-021039-export.coco-69be`. SAM3 is 2b's run (`sam3.concept-1022`, floor 0.1). Stock yolo26s, person only: `imgsz` 640 and 1280. All results: `workspace/research/m7_test_set/score_3a.json`; the first pass on ranks 0–150 is in `score_3a_ranks0-150.json`.
+
+**AP50 by group** (season and part of day by the clip's start, as in 2b):
+
+| Group | Clips | Frames | People | SAM3 | Stock @ 640 | Stock @ 1280 |
+|---|---|---|---|---|---|---|
+| all | 24 | 312 | 737 | 0.906 | 0.608 | 0.391 |
+| summer 2020 | 12 | 156 | 341 | 0.911 | 0.576 | 0.385 |
+| winter 2021 | 12 | 156 | 396 | 0.904 | 0.647 | 0.402 |
+| day | 8 | 104 | 345 | 0.903 | 0.646 | 0.424 |
+| twilight | 8 | 104 | 325 | 0.931 | 0.624 | 0.419 |
+| night | 8 | 104 | 67 | 0.814 | 0.358 | 0.146 |
+
+No model puts a box ≥ 0.5 on any of the 82 frames with no person and no crowd.
+
+**The spread** (1,000 resamples of the 24 clips with replacement, seed 0, the same draw for every model, so differences are paired; 95% intervals):
+
+| | AP50, 24 clips | 12 clips (ranks 0–150) |
+|---|---|---|
+| SAM3 | [0.869, 0.931] | [0.873, 0.951] |
+| stock @ 640 | [0.513, 0.673] | [0.549, 0.741] |
+| stock @ 1280 | [0.259, 0.500] | [0.264, 0.573] |
+| SAM3 − stock @ 640 | [+0.243, +0.372], above 0 in every resample | [+0.189, +0.354] |
+| stock @ 640 − stock @ 1280 | [+0.147, +0.300], above 0 in every resample | [+0.134, +0.353] |
+
+**What it shows:**
+- **SAM3's 0.91 is not an independent score.** The check started from SAM3's boxes ≥ 0.5 (D-33), and the boxes the person kept are SAM3's own boxes, which is why its mAP50-95 (0.894) almost equals its AP50. It measures how much the person changed, an upper bound on SAM3. Stock's score is independent of it.
+- **Stock agrees with the probe:** 0.608 here, against 0.48–0.68 on LTD's own labels. It is lower in summer than in winter (the probe's drift), and weakest at night (0.36). The teacher's lead is +0.24 to +0.37 on every resample.
+- **Night is where SAM3 is weakest too** (0.81), on few people (67 in 104 frames).
+- **Upscaling hurts stock on 384-wide frames** (1280 below 640 on every resample), as in the probe. Step 4 checks `imgsz` before the curve.
+- **The full set narrows the spread:** a mid-range model's interval goes from about 0.19 wide to 0.16. That still separates the teacher from stock and a student from stock. Past selection gaps were +0.02 to +0.10 (D-49), and the paired gap between two students will be tighter than these intervals; how much tighter is unknown until there are students.

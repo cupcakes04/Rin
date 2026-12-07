@@ -6,12 +6,12 @@
 
 ```mermaid
 flowchart LR
-    A["Aim and order<br/>D-04 D-49 D-50 D-51 D-54 D-05 D-06"] --> S["Shape of the code<br/>D-01 D-02 D-03 D-07 D-15 D-18 D-22 D-23 D-56"]
-    S --> DM["Data and store<br/>D-08 … D-14 D-24 … D-26 D-29"]
+    A["Aim and order<br/>D-04 D-49 D-50 D-51 D-54 D-59 D-60 D-05 D-06"] --> S["Shape of the code<br/>D-01 D-02 D-03 D-07 D-15 D-18 D-22 D-23 D-56"]
+    S --> DM["Data and store<br/>D-08 … D-14 D-24 … D-26 D-29 D-58"]
     DM --> T["Truth: test sets<br/>D-13 D-27 D-30 D-32 … D-34 D-42 D-55"]
     T --> L["The loop's method<br/>D-17 D-28 D-31 D-36 … D-41 D-44 D-47"]
     L --> M["Milestone scope<br/>D-46 D-52 D-53 D-57"]
-    P["Process<br/>D-19 D-20 D-21 D-35"]
+    P["Process<br/>D-19 D-20 D-21 D-35 D-61"]
 ```
 
 ## Agreed
@@ -31,6 +31,12 @@ flowchart LR
 **D-05 · Actions are window classification.** We accept that action timing is only as precise as the window stride, and do not attempt VLM temporal localisation ([vlm_window_actions](ideas/vlm_window_actions.md)).
 
 **D-06 · Mask2Former is parked.** Stuff classes (sky, road) come from YOLO semantic segmentation. Revisit for an in-house DINOv3-backbone model.
+
+**D-59 · A general spatial tool is not a separate build: Rin's on-the-spot mode is the teacher stack run live (SAM3 for exact boxes and masks, a VLM for what things are and semantic questions), and everything it sees is stored for the loop.** It is S2's first half. Day one runs on the general stack; each use becomes candidates, and the distilled specialist takes over the common cases while unsure ones go back to the stack.
+*Why:* a small model that does every spatial task in one pass trades each task for integration (Mirage, [processed_2026-12-07](brainstorms/processed_2026-12-07.md#mirage-as-looked-at)); the stack that does them well already exists as Rin's teachers. Storing everything links the two modes, prepared and on the spot. *Cost:* seconds per frame (unmeasured), a GPU or an API (footage leaves the machine, cost per frame, needs a network); collection without a check teaches the teacher's errors (D-49), and a model collects only what it detects, so frames where nothing was found are sampled on purpose (D-41). The user's yes, 2026-12-07.
+
+**D-60 · The robotics boundary: Rin owns perception and the loop; a robot project owns motion, the map and simulation. Rin never drives a robot.** Rin hands over timestamped 2D per camera ([direction §4](direction.md#4-scope-and-order)), and later requests ("unsure here"), which the robot project may act on ([active_collection](ideas/active_collection.md)). **The first consumer is the user's FYP** (EEEE4077: a diff-drive robot, 2D LiDAR and camera, Nav2 MPPI, Gazebo Harmonic, ROS 2 Jazzy; path in direction §4): Rin's boxes and ids fill its camera-detector slot, which the FYP assumes solved. **Until its thesis is in (31 Mar 2027), they are linked by interface only:** no shared code, and no Rin work on the FYP's critical path.
+*Why:* the FYP has fixed dates and puts detector training out of its scope; a narrow interface lets either side be swapped for ground truth or a mock, as the FYP's design already does. *Cost:* active collection waits until after the thesis. The user's yes, 2026-12-07.
 
 ### Shape of the code
 
@@ -52,7 +58,7 @@ flowchart LR
 
 **D-15 · The toolkit is a Python library first**, driven from notebooks and a small command line. No HTTP API or web app of our own until a concrete need forces one (the viewer can't do something review needs, or another machine must call Rin).
 
-**D-16 · FiftyOne is a disposable viewer, and where a person draws boxes.** It reads a throwaway export (`viewer.show`) and is never the data model; what a person draws comes back as a run (`human.annotate`). No `sam3.click`: Rin labels boxes (the user, 2026-11-26).
+**D-16 · A person checks in Rin's own check pages, not FiftyOne.** A check page is a small local web page made for one check: it shows exactly what that check needs (for M7, the frame, its ±2 s clip and the boxes to answer) and is driven by the keyboard and mouse, one key or click per box and one per frame. It reads what Rin gives it, and its answers come back as a run (`human.annotate`'s role); it is never the data model. No `sam3.click`: Rin labels boxes (the user, 2026-11-26). *Why:* FiftyOne's class picker costs three clicks per box and has no class keys. With a judge routing a median of 3 open boxes per frame, the clicks dominated the check. The first page, M7's [quick check](../research/m7_test_set/quick.py), was "way way much better" at once. *Cost:* each kind of check needs its own page, a few hundred lines; FiftyOne's browsing, filtering and grouping are gone; `src/rin/viewer` and its mongod workaround are removed once M7's test set is filed ([M7 debt](milestones/M7.md#debt-to-fix-in-m7)). The user's call, 2026-12-07.
 
 **D-18 · Everything is written fresh; v1 is read, never copied.** v1 is a source of facts: gotchas, working settings, label lists, test cases ([rin_v1](rin_v1.md#worth-reading-v1-code-with-facts-in-it)). The user's engines (`sam3_engine`, `gemma_emb_engine`) are the clean API. *Why:* the user puts modular organisation first; copied code brings v1's shape with it.
 
@@ -89,6 +95,14 @@ flowchart LR
 **D-26 · Measure once, decide cheaply.** Expensive steps store everything above a low floor (SAM3's `score_floor`, every filter score). Thresholds and gates are applied later, in a cheap step or the dataset query, and saved in that run's config. *Why:* changing a gate never re-runs the teacher or re-decodes video.
 
 **D-29 · Frame images are decoded once into a cache** (`store/frames/<media_id>/<frame_idx>.jpg`), the first time a servant needs them; safe to delete. *Cost:* JPEG is a second lossy compression, identical for every model.
+
+**D-58 · A decision is a question with a fixed answer list about an instance, a frame or a span, with a probability per answer, and it follows the loop like a box.** E.g. "hard hat: yes / no / can't tell", "door: open / closed".
+- **Teacher:** a VLM restricted to the options; the probabilities come from its scores over the options.
+- **Check:** a person checks the unsure ones first ([review_by_exception](ideas/review_by_exception.md)); the checked crops calibrate the teacher, since a VLM's "80% yes" is not 80% right.
+- **Student:** a small head on the per-box embeddings Rin already stores (D-14), so a deployment is a detector plus a tiny head per decision.
+- **Data model:** a record type ([data_model](data_model.md#the-record-types-the-capability-maps-branches)), given a table when a scenario pulls it (D-50, D-51).
+
+*Why:* M6's hard hat was already one, done by hand. Mirage showed the shape (a schema of options, answered with probabilities) inside a generalist; Rin's version is one question distilled on the user's footage. *Cost:* nothing until a scenario pulls it; then the VLM servant (D-51). The user's yes, 2026-12-07.
 
 ### Truth: test sets
 
@@ -177,6 +191,13 @@ flowchart LR
 **D-21 · One gitignored `workspace/` holds everything heavy and local** (`media/`, `checkpoints/`, `store/`); the root layout is in [CLAUDE.md](../../CLAUDE.md#where-things-live).
 
 **D-35 · An audit's deferred findings live in parked debt, not in the report.** At triage, each finding kept for later becomes one parked-debt row (what, trigger, link). *Why:* milestone starts read parked debt only, never old reports.
+
+**D-61 · Checking the agent's work: code for the hard rules, audits for intent, no per-turn LLM verifier.**
+- **Hard rules** (git writes, `vendors/`, `dev/rin_v1/`, deleting a person's work in `workspace/store`) are enforced by code: a PreToolUse hook refuses them, and a check at the end of each turn compares what changed on disk against a snapshot taken when the user's message arrived, since Bash can write files around the hook.
+- **Intent** is checked by the outside audit, now also inside the milestone: the agent marks the step where a wrong assumption costs most, and stops there for the user to run it ([CLAUDE.md, Audits](../../CLAUDE.md#how-we-iterate)).
+- **After compaction,** a hook re-injects the current intent (state.md's Next, the running step's question, its scenario), since a summarised session loses nuance first.
+
+*Why:* a fresh-context LLM checking each turn's claims against the repo costs tokens on every check, shares the agent's blind spots, and checks claims, not intent; drift here got expensive over days (M3 and M4 reopened after their audits; M7's 6 h curve planned before steps 2–3 measured anything), not within a turn. Code checks cost no tokens and can't guess. *Cost:* a false claim in chat that never reaches a file is caught only by the user. The user's yes, 2026-12-07.
 
 ## Proposed
 

@@ -92,6 +92,37 @@ flowchart LR
 - **Where the judge stands:** Sonnet is a large model. The edge tier (an ~8B VLM, the original idea above) is the target, and it gets measured against this truth.
 - **Not yet part of Rin:** the scripts are M7 research code. They become a Rin step once a second checked set needs them ([parked debt](../milestones/README.md#parked-debt)).
 
+## The training pool: a judge ladder taught by the checked set (the user, 2026-12-07)
+
+**The idea:** a test set's check does more than score students. It writes down what the concept means on this footage: a group that can't be told apart is one crowd box; a box is about its own frame; a fully hidden person gets no box. So that definition can teach a ladder of judges for the training pool, which no person checks:
+1. a person defines it on a few hundred frames;
+2. a strong judge (Sonnet) learns it from the person's decisions and extends it;
+3. a local VLM (Qwen3-VL or Gemma 4, both taking video and text, on the 16 GB card) applies it to the whole pool.
+
+D-55 keeps the person deciding every test frame; this is about training labels, where nobody can.
+
+```mermaid
+flowchart LR
+    P["person: the definition,<br/>~300 checked frames"] --> S["strong judge (Sonnet):<br/>thousands of boxes"] --> V["local VLM:<br/>the whole pool"] --> L["judged training labels"]
+    P -. "scores every judge<br/>before it is trusted" .-> S & V
+```
+
+**The agent's view:**
+- **Right direction.** The teacher's errors are the hard part (D-49), and M7's 312 checked frames are already the measuring stick: a person's answer per box, the blind look, Sonnet's answers.
+- **Definition versus operating point.** "Ambitious or precise" (more false alarms for fewer misses) is mostly the confidence threshold at use time, set per scenario, with no relabelling. What has to live in the labels is the definition (is a far blob a person or a crowd to ignore).
+- **Doubts:**
+  - Small VLMs on 8–20 px thermal people may judge worse than Sonnet, which itself only got crowds right as "unsure". **The answer is a tubelet** (the user): the box as a short clip, so the judge sees motion, the strongest cue in thermal (a blob that walks is a person). The camera is fixed, so a fixed window around the box, padded for a walker, over ±2 s, enlarged, is a tubelet without a tracker. That matters because the pool at 0.2 fps has no tracks, and tracks at 1 fps break (step 3). Video tokens cost more than an image, so the judge takes the doubtful boxes (D-55's routing), not every box.
+  - At round-1 budgets (500 frames, about 2,000 boxes) Sonnet plus a person's spot checks is cheap. A local VLM pays when the pool is huge or never ends (S2, live).
+  - Whether cleaner labels help on a busy concept is unmeasured: M6 showed it at rarity.
+
+**How to make it measurable** (after M7 step 4):
+1. Score Sonnet and one local VLM (e.g. Qwen3-VL 8B) as box judges on the 312 checked frames, box by box, looking hardest at crowds and tiny people.
+2. If one judges well enough, judge the training labels of the 500-frame students, retrain, and compare on the checked test with clip-resampled intervals.
+
+That is the first job that pulls a VLM servant (D-51).
+
+**When to pick it up:** not inside M7. M7's question is whether round-1 students from raw labels beat stock, and this test needs those students as its baseline. The servant is new infrastructure, and M7 closes with its audit first. It is a natural M8 (S3 with S1 on the same footage, the measuring stick built), against S2; the user picks M8 from the scenario list (D-57).
+
 ## Masks and panoptic: where the person stays (the user, 2026-12-06)
 
 For masks, refining SAM3 with clicks is where a person's eye matters most, unlike box presence.

@@ -48,10 +48,15 @@ ASSISTED_BY = ("gemini-4-hydrogen, answers applied into the view; 45 boxes then 
                "(20261206-154039-research.m7_dispute-e76c)")  # ranks 0-38; snapshot in workspace/research/m7_test_set/
 ASSISTED_BY_39 = (ASSISTED_BY + " on ranks 0-38; ranks 39+: claude-sonnet routing only (D-55, route.py), crowd "
                   "boxes over routed groups settled by settle.py; done tags on 39-150 set by the agent at the user's request")
+ASSISTED_BY_151 = (ASSISTED_BY_39 + "; done tags on 151-176 set by the agent at the user's request; 155 and 177-311 "
+                   "checked in the quick page (quick.py, D-16), where 135 of 136 frames were marked approved by the "
+                   "agent on the user's word (the user moved on with D, which didn't approve; see answers.json)")
 MATCH_IOU = 0.5  # a filed box matching a start box at least this well counts as kept
 # When each frame last changed, saved before the user tagged ranks 0-38 done (tagging moves the time)
 PACE_FROM = Path("workspace/research/m7_test_set/review_2026-12-06_before_tagging.json")
 PACE_FROM_39 = Path("workspace/research/m7_test_set/review_2026-12-06_39-150_before_tagging.json")  # ranks 39-150
+PACE_FROM_151 = Path("workspace/research/m7_test_set/review_2026-12-07_151-176_before_tagging.json")  # ranks 151-176
+QUICK = Path("workspace/research/m7_test_set/quick/answers.json")  # 155, 177-311: the user's last change per frame
 
 m = Master("workspace/store")
 
@@ -165,7 +170,8 @@ def file() -> None:
         raise ValueError(f"Done frames still hold an 'unanswered' box (D-55), ranks {sorted(open_)[:10]}: "
                          "set each to person or crowd, or delete it (run settle.py first for those under a crowd)")
     checked = human.annotate(m, frames, view=VIEW, field=FIELD, who="nic", crowd_class="crowd",
-                             assisted_by=ASSISTED_BY if len(done) <= 39 else ASSISTED_BY_39)
+                             assisted_by=ASSISTED_BY if len(done) <= 39 else ASSISTED_BY_39 if len(done) <= 151
+                             else ASSISTED_BY_151)
 
     # Effort per clip: the pace is the median gap between frames finished in turn (a median, so a
     # break doesn't count as work), and what changed against the start boxes.
@@ -174,6 +180,17 @@ def file() -> None:
                  for f in json.loads(PACE_FROM.read_text())["frames"] if rank[(f["media_id"], f["frame_idx"])] < 39})
     when.update({(f["media_id"], f["frame_idx"]): datetime.fromisoformat(f["modified_at"])  # ranks 39-150: before tagging
                  for f in json.loads(PACE_FROM_39.read_text())["frames"] if 39 <= rank[(f["media_id"], f["frame_idx"])] <= 150})
+    when.update({(f["media_id"], f["frame_idx"]): datetime.fromisoformat(f["modified_at"])  # ranks 151-176: before tagging
+                 for f in json.loads(PACE_FROM_151.read_text())["frames"] if 151 <= rank[(f["media_id"], f["frame_idx"])] <= 176})
+    if QUICK.exists():  # the quick page: its saved_at is the user's last change (UTC); applying moved the view's time
+        quick = json.loads(QUICK.read_text())
+        by_rank = {r: k for k, r in rank.items()}
+        prev_t = None
+        for r in range(177, len(done)):
+            k, saved = by_rank[r], quick.get(str(r), {}).get("saved_at")
+            # an untouched frame has no time of its own: it takes the one before, so it adds no gap
+            when[k] = datetime.fromisoformat(saved).replace(tzinfo=None) if saved else (prev_t or when[k])
+            prev_t = when[k]
     start = defaultdict(list)
     for mid, fi, *box in m.sql("SELECT media_id, frame_idx, x0, y0, x1, y1 FROM instances WHERE run_id = ? AND score > ?",
                                [SAM3, GATE]).fetchall():
