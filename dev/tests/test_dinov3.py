@@ -92,3 +92,12 @@ def test_embed_boxes_refuses_a_job_with_the_wrong_row_count(m: Master, frames: R
 def test_embed_boxes_refuses_bad_arguments(m: Master, frames: Run, labels: Run, kwargs, error, message) -> None:
     with pytest.raises(error, match=message):
         dinov3.embed_boxes(m, frames, labels, model=MODEL, revision=REV, **kwargs)
+
+
+def test_embed_refuses_an_empty_frame_set(m: Master, frames: Run) -> None:
+    """Else the job fails late, on a (0, dim) array (audit 2026-12-07 §1.7)."""
+    with m.writer(step="research.none", config={}, inputs=[frames.id]) as w:
+        w.write("frame_sets", pa.table({"media_id": pa.array([], pa.string()), "frame_idx": pa.array([], pa.int64()),
+                                        "rank": pa.array([], pa.int64())}))
+    with pytest.raises(ValueError, match="is empty"):
+        dinov3.embed(m, m.run(w.run_id), model=MODEL, revision=REV)

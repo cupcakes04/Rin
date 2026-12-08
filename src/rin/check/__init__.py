@@ -8,7 +8,8 @@
 `prepare` writes what the page shows into `store/checks/<name>/task.json`; the page saves every answer at
 once, with its time, into `answers.json` beside it (the gaps between approvals are the pace). Nothing
 here writes a run: the answers are a person's work in progress, and `human.annotate` files the approved
-frames as one. The page reads only those two files and the frame and clip caches.
+frames as one. The page reads only those two files and the frame and clip caches; a cached frame or
+clip deleted while a check is open is cut again when the page asks for it.
 
 The page: the frame (zoom with the wheel, pan with the middle button), a clip around it when asked for,
 and the boxes. A box is open (yellow: to answer), one of `classes`, the ignore class (`crowd_class`,
@@ -20,10 +21,12 @@ ignore box is answered by it and dropped on approval. A frame is approved once n
 from __future__ import annotations
 
 import json
+import math
 import mimetypes
 import os
 import re
 import shutil
+import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -31,7 +34,8 @@ from typing import Any
 
 from rin.master import Master
 from rin.run import Run
-from rin.servants.frame_cache import cache_clips, cached_frames
+from rin.servants.frame_cache import cache_clips, cache_frames, cached_frames
+from rin.store import write_durably
 
 NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 OPEN = "open"            # a box nobody has answered yet
@@ -62,7 +66,7 @@ def prepare(
     classes:      what a box can be, in key order (1, 2, ...); the first is what a drawn box starts as.
     crowd_class:  the ignore class (D-34): "crowd" for people who can't be told apart, "unsure" for
                   M5's forklifts; None for none.
-    start_from:   a run whose boxes scoring above `start_above` (and any without a score) the frames
+    start_from:   a run whose boxes scoring at least `start_above` (and any without a score) the frames
                   start with (D-33), only those passing `start_where` when given (SQL on the instances
                   columns plus `w_px`, `h_px`, e.g. "class = 'forklift' AND h_px >= 32").
     start_open:   True: every starting box is open, so the person answers each (D-55: a judge routes,
@@ -91,6 +95,9 @@ def prepare(
         raise ValueError("start_where needs start_from, and is an SQL condition, e.g. \"class = 'forklift' AND h_px >= 32\"")
     if not isinstance(start_above, (int, float)) or isinstance(start_above, bool) or not 0 <= start_above < 1:
         raise ValueError(f"start_above must be in [0, 1), got {start_above!r}")
+    if clip_seconds is not None and (not isinstance(clip_seconds, (int, float)) or isinstance(clip_seconds, bool)
+                                     or not 0 < clip_seconds <= 30):
+        raise ValueError(f"clip_seconds must be in (0, 30] or None, got {clip_seconds!r}")
     marks, lines = list(marks or []), list(lines or [])
     if not all(isinstance(b, dict) and {"media_id", "frame_idx", "x0", "y0", "x1", "y1", "reason"} <= b.keys() for b in marks):
         raise ValueError("marks must be boxes with media_id, frame_idx, x0, y0, x1, y1, reason")
@@ -114,7 +121,7 @@ def prepare(
            WHERE s.run_id = ?""", [frames.id]).fetchall()}
     items = [{"rank": k, "media_id": mid, "frame_idx": idx, "source": "/".join(Path(facts[(mid, idx)][0]).parts[-2:]),
               "seconds": round(facts[(mid, idx)][1], 2), "width": facts[(mid, idx)][2], "height": facts[(mid, idx)][3],
-              "boxes": [], "marks": [], "lines": [], "image": None, "clip": None}
+              "boxes": [], "marks": [], "lines": []}
              for k, (mid, idx) in enumerate(order)]
 
     def item(key: tuple[str, int], what: str) -> dict[str, Any]:
@@ -135,11 +142,9 @@ def prepare(
     for line in lines:
         item((line["media_id"], int(line["frame_idx"])), "lines")["lines"].append(
             {"label": str(line["label"]), "points": [[float(x), float(y)] for x, y in line["points"]]})
-    for mid, idx, path in cached_frames(m, frames):
-        items[rank[(mid, int(idx))]]["image"] = str(Path(path).resolve())
+    cached_frames(m, frames)  # the page finds them by (media_id, frame_idx) in the store's layout
     if clip_seconds is not None:
-        for mid, idx, path in cache_clips(m, order, clip_seconds):
-            items[rank[(mid, int(idx))]]["clip"] = str(Path(path).resolve())
+        cache_clips(m, order, clip_seconds)
 
     task = {"name": name, "frames": frames.id, "classes": classes, "crowd_class": crowd_class, "inside_crowd": INSIDE_CROWD,
             "start_from": start_from.id if start_from is not None else None,
@@ -167,6 +172,8 @@ def serve(m: Master, name: str, *, port: int = 8765, host: str = "127.0.0.1") ->
     task, _ = load(m, name)
     folder = m.layout.checks / name
     allowed = set(task["classes"]) | ({task["crowd_class"]} if task["crowd_class"] else set())
+    saving = threading.Lock()  # the page's saves arrive on several threads: one load-change-write at a time
+    recutting = threading.Lock()  # the store's DuckDB connection is not for two threads at once
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args: Any) -> None:  # quiet
@@ -182,17 +189,38 @@ def serve(m: Master, name: str, *, port: int = 8765, host: str = "127.0.0.1") ->
             self.end_headers()
             self.wfile.write(body)
 
-        def _file(self, path: str) -> None:
-            data = Path(path).read_bytes()
-            kind = mimetypes.guess_type(path)[0] or "application/octet-stream"
-            rng = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
-            if rng:  # a browser's video element asks for byte ranges
-                start = int(rng.group(1) or 0)
-                end = int(rng.group(2)) if rng.group(2) else len(data) - 1
-                self._send(data[start:end + 1], kind, 206, {"Content-Range": f"bytes {start}-{end}/{len(data)}",
-                                                            "Accept-Ranges": "bytes"})
+        def _file(self, path: Path) -> None:
+            size = path.stat().st_size
+            kind = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            rng = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
+            if rng and (rng.group(1) or rng.group(2)):  # a browser's video element asks for byte ranges
+                if rng.group(1):
+                    start = int(rng.group(1))
+                    end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+                else:  # "bytes=-N": the last N bytes
+                    start, end = max(size - int(rng.group(2)), 0), size - 1
+                if start > end:
+                    self._send(b"", kind, 416, {"Content-Range": f"bytes */{size}"})
+                    return
+                with path.open("rb") as f:
+                    f.seek(start)
+                    data = f.read(end - start + 1)
+                self._send(data, kind, 206, {"Content-Range": f"bytes {start}-{end}/{size}", "Accept-Ranges": "bytes"})
             else:
-                self._send(data, kind, extra={"Accept-Ranges": "bytes"})
+                self._send(path.read_bytes(), kind, extra={"Accept-Ranges": "bytes"})
+
+        def _cached(self, what: str, item: dict[str, Any]) -> Path:
+            """The frame's JPEG or its clip, cut again if the cache lost it. The page asks for a frame's
+            image, clip and byte ranges at once, and the store's one DuckDB connection mustn't be used
+            by two threads together: the disk answers first, the store only on a miss, one at a time."""
+            mid, idx = item["media_id"], int(item["frame_idx"])
+            path = m.layout.frame_file(mid, idx) if what == "image" else m.layout.clip_file(mid, idx, task["clip_seconds"])
+            if path.is_file() and path.stat().st_size > 0:
+                return path
+            with recutting:
+                ((_, _, path),) = (cache_frames(m, [(mid, idx)]) if what == "image"
+                                   else cache_clips(m, [(mid, idx)], task["clip_seconds"]))
+            return path
 
         def do_GET(self) -> None:
             if self.path in ("/", "/index.html"):
@@ -200,15 +228,14 @@ def serve(m: Master, name: str, *, port: int = 8765, host: str = "127.0.0.1") ->
             elif self.path == "/data":
                 _, answers = load(m, name)
                 page = {k: v for k, v in task.items() if k != "items"}
-                page["items"] = [{k: v for k, v in i.items() if k not in ("image", "clip")} | {"has_clip": bool(i["clip"])}
-                                 for i in task["items"]]
+                page["items"] = [{k: v for k, v in i.items() if k not in ("image", "clip")}  # (paths in older checks)
+                                 | {"has_clip": task["clip_seconds"] is not None} for i in task["items"]]
                 self._send(json.dumps({"task": page, "answers": answers}).encode(), "application/json")
             elif (hit := re.fullmatch(r"/(image|clip)/(\d+)", self.path)) and int(hit.group(2)) < len(task["items"]):
-                path = task["items"][int(hit.group(2))][hit.group(1)]
-                if path is None:
-                    self._send(b"no clip for this frame", "text/plain", 404)
+                if hit.group(1) == "clip" and task["clip_seconds"] is None:
+                    self._send(b"this check has no clips", "text/plain", 404)
                 else:
-                    self._file(path)
+                    self._file(self._cached(hit.group(1), task["items"][int(hit.group(2))]))
             else:
                 self._send(b"not found", "text/plain", 404)
 
@@ -222,39 +249,53 @@ def serve(m: Master, name: str, *, port: int = 8765, host: str = "127.0.0.1") ->
                 self._send(b"refused: no such frame", "text/plain", 400)
                 return
             boxes = a.get("boxes")
-            bad = [b for b in boxes or [] if b.get("class") not in allowed | {OPEN} or len(b.get("xywh", [])) != 4]
+            bad = [b for b in boxes or [] if not isinstance(b, dict) or b.get("class") not in allowed | {OPEN}]
             if not isinstance(boxes, list) or bad:
                 self._send(f"refused: boxes {bad} (classes are {sorted(allowed)} or {OPEN!r})".encode(), "text/plain", 400)
                 return
-            if a.get("approve") and any(b["class"] == OPEN for b in boxes):
+            shapeless = [b for b in boxes if not _visible(b.get("xywh"))]
+            if shapeless:
+                self._send(f"refused: boxes {shapeless} have no area inside the frame".encode(), "text/plain", 400)
+                return
+            still_open = any(b["class"] == OPEN for b in boxes)
+            if a.get("approve") and still_open:
                 self._send(b"refused: open boxes left; answer each before approving", "text/plain", 400)
                 return
-            _, answers = load(m, name)
-            now = datetime.now(timezone.utc).isoformat()
-            answers[str(k)] = {"boxes": [{"class": b["class"], "xywh": [float(v) for v in b["xywh"]]} for b in boxes],
-                               "saved_at": now,
-                               "approved_at": now if a.get("approve") else answers.get(str(k), {}).get("approved_at")}
-            _write(folder / "answers.json", answers)
+            with saving:
+                _, answers = load(m, name)
+                now = datetime.now(timezone.utc).isoformat()
+                # An open box back on an approved frame (an undo) opens the frame again.
+                kept = None if still_open else answers.get(str(k), {}).get("approved_at")
+                answers[str(k)] = {"boxes": [{"class": b["class"], "xywh": [float(v) for v in b["xywh"]]} for b in boxes],
+                                   "saved_at": now, "approved_at": now if a.get("approve") else kept}
+                _write(folder / "answers.json", answers)
             self._send(b"ok", "text/plain")
 
     return ThreadingHTTPServer((host, port), Handler)
 
 
 def _write(path: Path, doc: dict[str, Any]) -> None:
-    """Never half-written: a reader sees the old file or the new one."""
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(doc, indent=1))
-    os.replace(tmp, path)
+    """Never half-written, even after a crash: a reader sees the old file or the new one."""
+    write_durably(path, lambda p: p.write_text(json.dumps(doc, indent=1)))
+
+
+def _visible(xywh: Any) -> bool:
+    """Four finite numbers whose box, clipped to the frame, keeps some area (what human.annotate files)."""
+    if not isinstance(xywh, list) or len(xywh) != 4 or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in xywh):
+        return False
+    x, y, w, h = xywh
+    return min(x + w, 1.0) - max(x, 0.0) > 1e-6 and min(y + h, 1.0) - max(y, 0.0) > 1e-6
 
 
 def _boxes(m: Master, run: Run, frames: Run, *, above: float, where: str | None) -> list[tuple[tuple[str, int], str, list[float]]]:
-    """A run's boxes on a frame set's frames: those scoring above `above` and those without a score,
+    """A run's boxes on a frame set's frames: those scoring at least `above` and those without a score,
     passing `where` (instances columns plus w_px, h_px) when given."""
     rows = m.sql(
         f"""SELECT media_id, frame_idx, class, x0, y0, x1, y1 FROM (
               SELECT i.*, (i.x1 - i.x0) * d.width AS w_px, (i.y1 - i.y0) * d.height AS h_px
               FROM instances i JOIN frame_sets s USING (media_id, frame_idx) JOIN media d USING (media_id)
-              WHERE i.run_id = ? AND s.run_id = ? AND (i.score IS NULL OR i.score > ?))
+              WHERE i.run_id = ? AND s.run_id = ? AND (i.score IS NULL OR i.score >= ?))
             WHERE ({where or "TRUE"})
             ORDER BY instance_idx""", [run.id, frames.id, above]).fetchall()
     return [((mid, int(idx)), cls, [x0, y0, x1 - x0, y1 - y0]) for mid, idx, cls, x0, y0, x1, y1 in rows]

@@ -96,7 +96,7 @@ flowchart LR
 
 **The idea:** a test set's check does more than score students. It writes down what the concept means on this footage: a group that can't be told apart is one crowd box; a box is about its own frame; a fully hidden person gets no box. So that definition can teach a ladder of judges for the training pool, which no person checks:
 1. a person defines it on a few hundred frames;
-2. a strong judge (Sonnet) learns it from the person's decisions and extends it;
+2. a strong judge (Sonnet) learns it from the person's decisions and routes the pool's doubtful boxes to a person;
 3. a local VLM (Qwen3-VL or Gemma 4, both taking video and text, on the 16 GB card) applies it to the whole pool.
 
 D-55 keeps the person deciding every test frame; this is about training labels, where nobody can.
@@ -113,11 +113,14 @@ flowchart LR
 - **Doubts:**
   - Small VLMs on 8–20 px thermal people may judge worse than Sonnet, which itself only got crowds right as "unsure". **The answer is a tubelet** (the user): the box as a short clip, so the judge sees motion, the strongest cue in thermal (a blob that walks is a person). The camera is fixed, so a fixed window around the box, padded for a walker, over ±2 s, enlarged, is a tubelet without a tracker. That matters because the pool at 0.2 fps has no tracks, and tracks at 1 fps break (step 3). Video tokens cost more than an image, so the judge takes the doubtful boxes (D-55's routing), not every box.
   - At round-1 budgets (500 frames, about 2,000 boxes) Sonnet plus a person's spot checks is cheap. A local VLM pays when the pool is huge or never ends (S2, live).
-  - Whether cleaner labels help on a busy concept is unmeasured: M6 showed it at rarity.
+  - Whether cleaner labels help on a busy concept is unmeasured: M6 showed it at rarity. **On LTD the headroom is small** (audit 2026-12-07 §3.2): the 500-frame students on raw labels score 0.91 AP50 and raise 0.8 judged false alarms per idle hour (random, [m7_students](../../research/m7_students/README.md#verdict)). A ladder proves itself where raw labels hurt: a rare concept (M6), a modifier like a vest, or footage where SAM3 errs more.
+  - **Sonnet routes; it doesn't label.** On M7's blind look its confident answers on disputed boxes were right 5 times and wrong 8; its "unsure" was the signal (17 of 19 were crowds). So on the pool it sends doubtful boxes to a person, and its yes/no answers are not training labels until a check says otherwise.
+  - **Cost of a local judge on tubelets:** v1 measured Qwen3-VL-8B FP8 at 4.46 s per clip of up to 10 s on this GPU (`dev/rin_v1/docs/notes/services/qwen/qwen_install.md`); 20,000 pool boxes would be about 25 GPU hours before cutting the clips. Judging only routed boxes cuts that, but routing on the pool needs its own judge first.
 
 **How to make it measurable** (after M7 step 4):
-1. Score Sonnet and one local VLM (e.g. Qwen3-VL 8B) as box judges on the 312 checked frames, box by box, looking hardest at crowds and tiny people.
-2. If one judges well enough, judge the training labels of the 500-frame students, retrain, and compare on the checked test with clip-resampled intervals.
+1. **A calibration set, not the test set** (audit 2026-12-07 §3.2, D-13): a person checks a few hundred frames from pool or val days. Judges are prompted and tuned on it; the 312 test frames only score the students at the end, so no definition tuned on them leaks into training.
+2. Score Sonnet and one local VLM (e.g. Qwen3-VL 8B) as box judges on the calibration set, box by box, looking hardest at crowds and tiny people.
+3. If one judges well enough, judge the training labels of the 500-frame students, retrain, and compare on the checked test with intervals over clips and seeds.
 
 That is the first job that pulls a VLM servant (D-51).
 

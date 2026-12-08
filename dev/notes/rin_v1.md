@@ -27,7 +27,7 @@ About 60% of the SDK was the layer between the data and the models. After milest
 | Exporters write native formats, no generic dataloader | ADR 2 | D-12 |
 | Keypoints matched by name | ADR 16 | D-11 |
 | Models label, people judge; reject incomplete spans so their frames are never exported | direction §4, CR-27 | D-02 (judgments) |
-| Several prompt texts may map to one class | CR-26 | Belongs in the SAM3 servant's arguments |
+| Several prompt texts may map to one class | CR-26 | Not taken: `sam3.concept` maps one prompt text to each class (`prompts={class: text}`); a second text is a second run |
 | Vendors stay untouched | ADR 13 | Rule in CLAUDE.md |
 
 ## Never repeat: the evidence

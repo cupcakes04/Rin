@@ -10,6 +10,7 @@ import pyarrow as pa
 import pytest
 
 from rin import Master, Run, core
+from rin.dataset import frame_set_of
 from rin.servants import boxmot
 
 BOXMOT_MODULE = sys.modules["rin.servants.boxmot"]
@@ -26,16 +27,19 @@ def fixed_commit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(BOXMOT_MODULE, "vendor_commit", lambda _repo: "boxmot123")
 
 
-def _boxes(m: Master, frames: Run, *, skip_second: bool = True, classes: tuple[str, ...] = ("person",)) -> Run:
+def _boxes(m: Master, frames: Run, *, skip_second: bool = True, classes: tuple[str, ...] = ("person",),
+           model: Run | None = None) -> Run:
     """A stand-in for SAM3: one box per class on every frame, except each media's second frame
-    (an empty frame the tracker must still step over)."""
+    (an empty frame the tracker must still step over). With `model`, a stand-in for a student's
+    yolo.predict instead, whose inputs are the model and the frames."""
     rows = m.sql("""SELECT s.media_id, s.frame_idx, row_number() OVER (PARTITION BY s.media_id ORDER BY f.pts) AS k
                     FROM frame_sets s JOIN frames f USING (media_id, frame_idx) WHERE s.run_id = ?
                     ORDER BY s.media_id, f.pts""", [frames.id]).fetchall()
     rows = [(mid, fi) for mid, fi, k in rows if not (skip_second and k == 2)]
     out = [(mid, fi, c) for mid, fi in rows for c in classes]
     n = len(out)
-    with m.writer(step="sam3.concept", config={}, inputs=[frames.id]) as w:
+    step, inputs = ("sam3.concept", [frames.id]) if model is None else ("yolo.predict", [model.id, frames.id])
+    with m.writer(step=step, config={}, inputs=inputs) as w:
         w.write("instances", pa.table({
             "instance_idx": list(range(n)), "media_id": [r[0] for r in out], "frame_idx": [r[1] for r in out],
             "class": [r[2] for r in out], "score": [0.8] * n,
@@ -131,3 +135,25 @@ def test_a_frame_set_with_a_hole_is_refused(m: Master, frames: Run, monkeypatch:
 def test_an_unknown_tracker_is_refused(m: Master, frames: Run) -> None:
     with pytest.raises(ValueError, match="tracker must be one of"):
         boxmot.track(m, _boxes(m, frames), tracker="occluboost", settings=SETTINGS)
+
+
+def test_a_students_detections_are_tracked_and_keep_their_frame_set(
+    m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A trained student's yolo.predict has two inputs, the model and the frames (audit 2026-12-07 §1.4);
+    the tracked run must still lead to the frame set, or evaluate and curate can't read it."""
+    monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job({}))
+    model = m.run(frames.inputs[0])  # any run without a frame set stands in for the yolo.train run
+    assert "frame_sets" not in model.tables
+    tracked = boxmot.track(m, _boxes(m, frames, model=model), tracker="bytetrack", settings=SETTINGS)
+    assert frame_set_of(m, tracked) == frames.id
+
+
+def test_a_run_with_no_boxes_tracks_to_an_empty_run(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An idle clip or a weak student gives no boxes; that is an empty result, not an error."""
+    sent: dict = {}
+    monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job(sent))
+    tracked = boxmot.track(m, _boxes(m, frames, classes=()), tracker="bytetrack", settings=SETTINGS)
+    assert m.sql("SELECT count(*) FROM instances WHERE run_id = ?", [tracked.id]).fetchall() == [(0,)]
+    assert all(f == [] for media in sent["media"] for f in media["frames"])
+    assert frame_set_of(m, tracked) == frames.id

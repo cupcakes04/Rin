@@ -56,7 +56,8 @@ def test_prepare_writes_the_frames_in_rank_order_with_their_cached_images(m: Mas
     assert [[i["media_id"], i["frame_idx"]] for i in task["items"]] == ranked
     assert [i["rank"] for i in task["items"]] == list(range(len(ranked)))
     first = task["items"][0]
-    assert Path(first["image"]).is_file() and first["clip"] is None and first["boxes"] == []
+    assert m.layout.frame_file(first["media_id"], first["frame_idx"]).is_file() and first["boxes"] == []
+    assert "image" not in first and "clip" not in first  # no paths: the store can move (v1's CR-9)
     assert first["source"].startswith("clips/") and first["seconds"] >= 0 and first["width"] == 64
     assert task["classes"] == ["person"] and task["crowd_class"] == "crowd" and answers == {}
     assert folder == m.layout.checks / "pilot"
@@ -113,7 +114,8 @@ def test_prepare_puts_marks_and_lines_on_their_frames_and_refuses_other_frames(m
 def test_prepare_cuts_a_clip_around_each_frame(m: Master, frames: Run) -> None:
     check.prepare(m, frames, name="clips", clip_seconds=0.5)
     task, _ = check.load(m, "clips")
-    assert task["clip_seconds"] == 0.5 and all(Path(i["clip"]).is_file() for i in task["items"])
+    assert task["clip_seconds"] == 0.5
+    assert all(m.layout.clip_file(i["media_id"], i["frame_idx"], 0.5).is_file() for i in task["items"])
 
 
 def test_prepare_never_overwrites_answers(m: Master, frames: Run) -> None:
@@ -164,7 +166,9 @@ def test_the_page_serves_the_task_and_images_and_saves_answers(m: Master, server
 @pytest.mark.parametrize(("body", "error"), [
     ({"rank": 0, "approve": True, "boxes": [{"class": "open", "xywh": [0, 0, 0.1, 0.1]}]}, "open boxes"),
     ({"rank": 0, "approve": False, "boxes": [{"class": "car", "xywh": [0, 0, 0.1, 0.1]}]}, "classes"),
-    ({"rank": 0, "approve": False, "boxes": [{"class": "person", "xywh": [0, 0]}]}, "classes"),
+    ({"rank": 0, "approve": False, "boxes": [{"class": "person", "xywh": [0, 0]}]}, "no area"),
+    ({"rank": 0, "approve": False, "boxes": [{"class": "person", "xywh": [1.0, 0.2, 1e-4, 0.3]}]}, "no area"),
+    ({"rank": 0, "approve": False, "boxes": [{"class": "person", "xywh": [0.1, 0.2, float("nan"), 0.3]}]}, "no area"),
     ({"rank": 99, "approve": False, "boxes": []}, "no such frame"),
 ])
 def test_the_page_refuses_bad_answers(m: Master, server: str, body: dict, error: str) -> None:
@@ -259,3 +263,58 @@ def test_annotate_records_who_pre_checked_the_frames(m: Master, frames: Run) -> 
     _answer(m, "pilot", {0: [BOX]})
     run = human.annotate(m, frames, check="pilot", who="nic", assisted_by="claude-sonnet-5-5")
     assert run.config["assisted_by"] == "claude-sonnet-5-5" and run.info["who"] == "nic"
+
+
+def test_an_open_box_back_on_an_approved_frame_opens_it_again(m: Master, server: str) -> None:
+    """An undo after approving brings an open box back; a still-approved frame would hold it, and
+    human.annotate would refuse the whole check (audit 2026-12-07 §1.2)."""
+    assert _post(server, {"rank": 0, "approve": True, "boxes": [BOX]})[0] == 200
+    assert _post(server, {"rank": 0, "approve": False, "boxes": [BOX]})[0] == 200
+    assert check.load(m, "live")[1]["0"]["approved_at"]  # an edit keeps the approval
+    assert _post(server, {"rank": 0, "approve": False, "boxes": [{"class": "open", "xywh": [0.1, 0.1, 0.2, 0.2]}]})[0] == 200
+    assert check.load(m, "live")[1]["0"]["approved_at"] is None
+
+
+def test_saves_at_once_lose_nothing(m: Master, server: str) -> None:
+    """The server handles each request on its own thread (audit 2026-12-07 §1.1)."""
+    def save(k: int) -> None:
+        for _ in range(10):
+            assert _post(server, {"rank": k, "approve": False, "boxes": [BOX]})[0] == 200
+    threads = [threading.Thread(target=save, args=(k,)) for k in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(check.load(m, "live")[1]) == [str(k) for k in range(6)]
+    assert not list((m.layout.checks / "live").glob("*.partial"))
+
+
+def test_a_deleted_cache_is_cut_again_and_ranges_are_served(m: Master, frames: Run) -> None:
+    check.prepare(m, frames, name="clips", clip_seconds=0.5)
+    task, _ = check.load(m, "clips")
+    first = task["items"][0]
+    m.layout.frame_file(first["media_id"], first["frame_idx"]).unlink()
+    clip = m.layout.clip_file(first["media_id"], first["frame_idx"], 0.5)
+    clip.unlink()
+    srv = check.serve(m, "clips", port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        with urllib.request.urlopen(url + "/image/0") as r:
+            assert r.read()[:2] == b"\xff\xd8"
+        with urllib.request.urlopen(url + "/clip/0") as r:  # cut again on the way
+            assert r.read() == clip.read_bytes()
+        size = clip.stat().st_size
+        with urllib.request.urlopen(urllib.request.Request(url + "/clip/0", headers={"Range": "bytes=-10"})) as r:
+            assert r.status == 206 and r.headers["Content-Range"] == f"bytes {size - 10}-{size - 1}/{size}"
+            assert r.read() == clip.read_bytes()[-10:]
+        with urllib.request.urlopen(urllib.request.Request(url + "/clip/0", headers={"Range": f"bytes=0-{size + 99}"})) as r:
+            assert r.headers["Content-Range"] == f"bytes 0-{size - 1}/{size}" and len(r.read()) == size
+    finally:
+        srv.shutdown()
+
+
+def test_prepare_refuses_a_bad_clip_length_before_caching(m: Master, frames: Run) -> None:
+    with pytest.raises(ValueError, match="clip_seconds"):
+        check.prepare(m, frames, name="clips", clip_seconds=0)
+    assert not m.layout.frames.exists() or not any(m.layout.frames.iterdir())

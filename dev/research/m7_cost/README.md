@@ -1,6 +1,6 @@
 # M7 step 3: what idle clips cost (D-46)
 
-**The question:** on real, mostly idle footage, how many frames can be dropped before the teacher, and how many people's appearances does each cut lose? The plan and its pass rule: [M7.md, step 3](../../notes/milestones/M7.md#step-3-d-46s-cost-table).
+**The question:** on real, mostly idle footage, how many frames can be dropped before the teacher, and how many people's appearances does each cut lose? **Pass, set before looking:** one chain picked, the one that spares the most frames while keeping at least 95% of moving appearances under both linkings, with what it costs on still ones stated. **Fail:** no cut beats the sampling rate alone.
 
 ```mermaid
 flowchart LR
@@ -104,7 +104,7 @@ The motion thresholds as numbers (`motion_block`, motion over 1 s, scored at 320
 ## Verdict (the user, 2026-12-07)
 
 **Passes, with the safer cut: 0.2 fps + `motion_block` ≥ 0.071 (the 40th percentile), with no dedupe.**
-- **What it does:** it spares 87.7% of frames and keeps 98.2 / 97.3% of moving appearances (IoU / DIoU).
+- **What it does:** it spares 87.7% of the 1 fps frames and keeps 98.2 / 97.3% of moving appearances (IoU / DIoU). Most of that is the rate: 0.2 fps alone spares 79.3%, at no cost. **The motion cut itself spares 41% of the 0.2 fps frames** (on step 4's pool, with a quiet frame per clip added back, 37%: 112,399 for the teacher instead of 178,745), for decoding a second frame 1 s before each sample on the CPU (audit 2026-12-07 §2.6).
 - **What it costs:** 74.8 / 79.0% of still ones are kept, against 79.7 / 85.9% at 0.2 fps alone. Per the look above, those still ones are mostly real people.
 - **Why not the rule's pick:** the median cut passed by 0.2 points, with a threshold chosen on the same frames it was scored on.
 - **For step 4's pool:** about 100,000 frames for the teacher outside the reference days (4.7 GPU h).

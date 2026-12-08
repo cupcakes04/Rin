@@ -37,7 +37,7 @@ def suspects(
 ) -> list[dict[str, Any]]:
     """Flag boxes of run `boxes` on the frames of frame set `frames`. Each flag: {media_id, frame_idx, x0, y0, x1, y1
     (the flagged box, in [0, 1]), reason}. One box can be flagged for several reasons.
-    above: only boxes scoring above it (and boxes without a score), e.g. the gate a check
+    above: only boxes scoring at least it (and boxes without a score), e.g. the gate a check
     starts from (D-33).
 
     same spot:  on a fixed camera, a box that overlaps (IoU >= same_spot_iou) a box on at least
@@ -64,7 +64,7 @@ def suspects(
                   CAST(d.started_at AS DATE) AS day
            FROM instances i JOIN media d USING (media_id)
            JOIN frame_sets f ON f.media_id = i.media_id AND f.frame_idx = i.frame_idx AND f.run_id = ?
-           WHERE i.run_id = ? AND (i.score IS NULL OR ? IS NULL OR i.score > ?)
+           WHERE i.run_id = ? AND (i.score IS NULL OR ? IS NULL OR i.score >= ?)
            ORDER BY i.media_id, i.frame_idx, i.instance_idx""",
         [frames.id, boxes.id, above, above],
     ).fetchall()

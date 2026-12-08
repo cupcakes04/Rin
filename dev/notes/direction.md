@@ -41,8 +41,8 @@ flowchart LR
 
 | | Scenario | Ideas | v1 had | Where it stands |
 |---|---|---|---|---|
-| S1 | **Distil a small detector for my concept from my own footage, and prove it helped.** Deeper: larger students and RF-DETR, round 2 of the loop. The same loop distils a **decision** (a fixed-answer question about a box) into a small head (D-58) | [holy_grail](ideas/holy_grail.md), [where_distillation_pays](ideas/where_distillation_pays.md), [embedding_uses](ideas/embedding_uses.md) | YOLO and RF-DETR students, exporters | Measured on synthetic (M5–M6). Real footage in M7. Round 2, and larger students and RF-DETR, are [parked](milestones/README.md#parked-debt) |
-| S2 | **Point at someone or something on a live feed, and keep it tracked on an edge device,** even with a moving camera (robotics). SAM3 tracks from the frames on the spot, a VLM judges at once, then the edge detector and tracker take over the id. This is Rin's **on-the-spot mode**: the teacher stack live, with everything it sees stored for the loop (D-59); with a robot body it can go and look (D-60) | [concept_naming](ideas/concept_naming.md), [active_collection](ideas/active_collection.md) | SAM3 video, BoxMOT | The pieces exist after M7 (SAM3, BoxMOT, students, D-55's judge). The hand-off is untested |
+| S1 | **Distil a small detector for my concept from my own footage, and prove it helped.** Deeper: larger students and RF-DETR, round 2 of the loop. The same loop distils a **decision** (a fixed-answer question about a box) into the cheapest student that passes, a crop classifier first (D-58) | [holy_grail](ideas/holy_grail.md), [where_distillation_pays](ideas/where_distillation_pays.md), [embedding_uses](ideas/embedding_uses.md) | YOLO and RF-DETR students, exporters | Measured on synthetic (M5–M6) and on one real camera, new days (M7). Round 2, and larger students and RF-DETR, are [parked](milestones/README.md#parked-debt) |
+| S2 | **Point at someone or something on a live feed, and keep it tracked on an edge device,** even with a moving camera (robotics). SAM3 tracks from the frames on the spot, a VLM judges at once, then the edge detector and tracker take over the id. This is Rin's **on-the-spot mode**: the teacher stack live, with everything it sees stored for the loop (D-59); with a robot body it can go and look (D-60) | [concept_naming](ideas/concept_naming.md), [active_collection](ideas/active_collection.md) | SAM3 video, BoxMOT | Batch pieces exist (SAM3 on frames, BoxMOT offline, students, D-55's routing by Sonnet subagents). Live input exists in `sam3_engine` since `336ea47`: streaming sessions, frames fed as they arrive, on Transformers' SAM 3 port ([its docs](../../vendors/sam3_engine/docs/api/streaming-session.md); SAM 3 only, no 3.1). Missing (audit 2026-12-07 §3.1): a SAM3 video servant; live workers (servants are batch processes, D-07); frames for BoxMOT's camera-motion compensation; a VLM servant (D-51; an 8B VLM doesn't fit beside SAM3 in 16 GB); export to the edge. BoxMOT and Ultralytics are AGPL-3.0 ([parked](milestones/README.md#parked-debt)). Two flows to keep apart: hand-off on a class the edge already knows (testable offline on recorded clips first), and pointing at a new concept (no student to hand off to until one is trained) |
 | S3 | **Check or label fast: an AI routes, a person decides.** Boxes first, then masks and panoptic by clicks, with a VLM as the click judge; decisions checked the same way, the unsure ones first (D-58) | [review_by_exception](ideas/review_by_exception.md), [crowd_labelling](ideas/crowd_labelling.md) | Staging and review, Mask2Former panoptic, SAM3 clicks | Boxes done in M7 (D-55). Masks not started |
 | S4 | **What is this person doing?** A VLM labels windows with the actors marked by light boxes, distilled into a small head; actions feed back to spatial | [vlm_window_actions](ideas/vlm_window_actions.md), [actors](ideas/actors.md) | Qwen3-VL, TriDet action detection, a temporal head | Not started |
 | S5 | **Find moments in hours of footage by asking, or by example** | [search](ideas/search.md), [embedding_uses](ideas/embedding_uses.md) | DINOv3 and Gemma features, pooling per box | Text search failed as a selection step (M6). Search itself is unmeasured |
@@ -59,7 +59,7 @@ The models differ in every way: inputs, prompts, outputs, environments, checkpoi
 
 ```mermaid
 flowchart TB
-    subgraph CORE["Core: small, owned by the user"]
+    subgraph CORE["Core: small, owned by the agent (D-56)"]
       DM["Data model<br/>media · frames · instances · tracks · actions · embeddings"]
       ST[("Store<br/>runs + judgments")]
       PV["Provenance<br/>which model, checkpoint, config, input"]
@@ -131,7 +131,7 @@ flowchart LR
     subgraph Teachers
       SAM3["SAM3 / 3.1<br/>boxes · masks · tracks · concepts"]
       SAP["Sapiens2<br/>pose · body parts (person crops)"]
-      VLM["Qwen3-VL · Gemma 4<br/>actions (what, not when)"]
+      VLM["Qwen3-VL · Gemma 4<br/>judging boxes · decisions · actions"]
     end
     subgraph Features
       DINO["DINOv3<br/>patch + CLS"]
@@ -140,15 +140,14 @@ flowchart LR
     subgraph Students
       YOLO["YOLO<br/>edge · first choice"]
       RFD["RF-DETR<br/>GPU tier · fallback"]
-      HEAD["Action head<br/>on DINOv3 features"]
+      HEAD["Decision and action students<br/>crop classifier first (D-58)"]
     end
-    TRK["BoxMOT<br/>tracking on edge"]
+    TRK["BoxMOT<br/>tracking (AGPL-3.0)"]
     DINO -->|curation| SAM3
     EMB -->|text mining| SAM3
     SAM3 --> YOLO & RFD
     SAP --> YOLO
     VLM --> HEAD
-    DINO --> HEAD
     YOLO --> TRK
 ```
 

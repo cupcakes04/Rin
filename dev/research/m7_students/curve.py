@@ -4,6 +4,10 @@ config (or tags) is reused.
     uv run python dev/research/m7_students/curve.py imgsz   # 4b: random in turns, 500 frames, seeds 0-1, at 640 and 1280
     uv run python dev/research/m7_students/curve.py curve   # 4c: random in turns vs people in turns, 25-500, seeds 0-2
 
+The turns are per camera (curate.select's `stream: camera`). The first 4b and 4c runs took turns per camera and
+day (164 days of one camera); the audit's triage (2026-12-07 §2.3) re-ran 4c per camera. Their runs carry no
+`stream` tag.
+
 Every student: SAM3 "person" >= 0.5 on the pool (pool.py), unchecked, near-duplicates (IoU >= 0.7) reduced
 (D-39); D-40's recipe apart from imgsz (4b); val from pool.py; scored on the 312 checked test frames.
 """
@@ -50,7 +54,8 @@ def selection(s: dict, name: str, seed: int):
                     lambda: curate.with_labels(m, s["cands"], s["sam3"], where=POSITIVE))
     elif name != "random_turns":
         raise ValueError(name)
-    return reuse(existing("curate.select", [src.id], method="random", n_max=N_MAX, seed=seed, scope="stream"),
+    return reuse(existing("curate.select", [src.id], method="random", n_max=N_MAX, seed=seed, scope="stream",
+                          stream="camera"),
                  lambda: curate.select(m, src, None, method="random", n_max=N_MAX, seed=seed, scope="stream"))
 
 
@@ -58,7 +63,7 @@ def student(s: dict, name: str, n: int, seed: int, imgsz: int, part: str) -> dic
     started = time.time()
     picks = selection(s, name, seed)
     ds = m.dataset(labels=[s["sam3"]], frames=picks, top=n, gate=GATE, duplicate_iou=DUP)
-    export_tags = {"m7": "step4", "selection": name, "n": n, "seed": seed}
+    export_tags = {"m7": "step4", "selection": name, "n": n, "seed": seed, "stream": "camera"}
     tags = {**export_tags, "imgsz": imgsz, "part": part}
     exp = reuse(tagged("export.yolo", export_tags), lambda: export.yolo(m, ds, classes=["person"], val=s["val"], tags=export_tags))
     st = reuse(existing("yolo.train", [exp.id], seed=seed, imgsz=imgsz, **RECIPE),

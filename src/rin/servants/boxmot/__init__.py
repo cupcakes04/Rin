@@ -16,6 +16,7 @@ from typing import Any
 
 import pyarrow as pa
 
+from rin.dataset import frame_set_of
 from rin.master import Master
 from rin.run import Run
 from rin.servants.launch import run_job
@@ -32,7 +33,8 @@ def track(m: Master, detections: Run, *, tracker: str, settings: dict[str, Any])
     the run), or null when the tracker put it in none: a new track's first box (a track is
     confirmed on its second hit), or a low-score box it didn't need.
 
-    detections: a detection run (e.g. sam3.concept) of one class, on a frame set sampled at a
+    detections: a detection run (e.g. sam3.concept, a student's yolo.predict) of one class or none, on a
+                frame set (`dataset.frame_set_of`) sampled at a
                 steady rate (core.sample, or a subset of whole recordings of one): the tracker
                 steps once per frame, so a frame set with holes would make jumps look like motion.
     tracker:    "bytetrack" (motion only; no appearance model).
@@ -46,11 +48,12 @@ def track(m: Master, detections: Run, *, tracker: str, settings: dict[str, Any])
         raise TypeError(f"settings must be a dict, got {type(settings).__name__}")
     if "instances" not in detections.tables:
         raise TypeError(f"boxmot.track needs a detection run; {detections.id} wrote {detections.tables}")
-    if len(detections.inputs) != 1 or "frame_sets" not in m.run(detections.inputs[0]).tables:
-        raise TypeError(f"{detections.id} must have one input, a frame set; it has {detections.inputs}")
-    frames = m.run(detections.inputs[0])
+    frame_set = frame_set_of(m, detections)  # a student's yolo.predict has two inputs, the model and the frames
+    if frame_set is None:
+        raise TypeError(f"{detections.id} covers no frame set (inputs {detections.inputs}); the tracker steps through one")
+    frames = m.run(frame_set)
     classes = [c for (c,) in m.sql('SELECT DISTINCT "class" FROM instances WHERE run_id = ?', [detections.id]).fetchall()]
-    if len(classes) != 1:
+    if len(classes) > 1:  # none is fine: an idle clip, a weak student; the run is then empty too
         raise ValueError(f"boxmot.track tracks one class at a time; {detections.id} has {sorted(classes)}")
 
     order = m.sql("""SELECT s.media_id, s.frame_idx, f.pts FROM frame_sets s
@@ -81,7 +84,10 @@ def track(m: Master, detections: Run, *, tracker: str, settings: dict[str, Any])
         raise ValueError(f"{detections.id} has boxes on frames outside its frame set: {sorted(stray)[:3]}")
 
     config = {"tracker": tracker, "settings": settings}
-    with m.writer(step="boxmot.track", config=config, inputs=[detections.id], model=tracker) as w:
+    # The frame set as an input too, so frame_set_of (and evaluate, curate, m.dataset) finds the frames
+    # the tracked boxes cover; unless the detections hold it themselves (human.annotate), when it's one input.
+    inputs = [detections.id] if frames.id == detections.id else [frames.id, detections.id]
+    with m.writer(step="boxmot.track", config=config, inputs=inputs, model=tracker) as w:
         w.add_provenance(boxmot=vendor_commit(BOXMOT_DIR))
         spec = {**config, "media": [
             {"media_id": mid, "frames": [boxes.get((mid, fi), []) for fi, _ in seq]}

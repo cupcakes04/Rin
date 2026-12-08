@@ -15,7 +15,7 @@ from conftest import GRAY_STEP, SIZE, make_clip
 from PIL import Image
 
 from rin import Master, Run, core, curate
-from rin.servants.frame_cache import cached_frames
+from rin.servants.frame_cache import cache_clips, cached_frames
 from rin.servants import dinov3
 
 DINO_MODULE = sys.modules["rin.servants.dinov3"]
@@ -88,6 +88,19 @@ def test_motion_block_sees_a_small_mover_and_ignores_a_global_shift(m: Master, e
     mover = core.sample(m, core.ingest(m, folder, split="pool"), fps=10)
     s = _scores(m, curate.score_frames(m, mover, ["motion", "motion_block"], motion_gap=0.1))
     assert s[("mover.mkv", 3, "motion_block")] > 10 * s[("mover.mkv", 3, "motion")]
+
+
+def test_motion_block_sees_a_dark_mover_under_a_gain_shift_and_the_bottom_rows() -> None:
+    """Audit 2026-12-07 §1.5: everything brightens by 0.05 while a dark mover dims its block by 0.10."""
+    from rin.curate.scores import _motion_block
+
+    a = np.full((180, 320), 0.5, np.float32)
+    b = a + 0.05
+    b[48:64, 96:112] -= 0.10  # one whole block of the top-left grid
+    assert _motion_block(a, b) == pytest.approx(0.10, abs=1e-6)
+    edge = a.copy()
+    edge[176:180, 0:16] += 0.4  # only in the 4 rows a 16 px grid from the top leaves over
+    assert _motion_block(a, edge) == pytest.approx(0.1, abs=1e-6)  # 4 of 16 rows changed by 0.4
 
 
 def test_score_frames_refuses_unknown_scores(m: Master, every_frame: Run) -> None:
@@ -305,9 +318,9 @@ def test_dedupe_needs_a_vector_for_every_frame(m: Master, clips: Path, monkeypat
 def test_importing_rin_loads_no_model_framework() -> None:
     code = (
         "import sys, rin, rin.curate, rin.check, rin.human, rin.export, rin.evaluate, rin.truth, rin.servants.frame_cache,"
-        " rin.servants.dinov3, rin.servants.gemma, rin.servants.sam3, rin.servants.yolo\n"
+        " rin.servants.boxmot, rin.servants.dinov3, rin.servants.gemma, rin.servants.sam3, rin.servants.yolo\n"
         "loaded = [m for m in ('torch', 'transformers', 'torchvision', 'sam3', 'sam3_engine', 'fiftyone', 'ultralytics',"
-        " 'embeddinggemma_engine', 'gemma_emb_engine', 'sentence_transformers')"
+        " 'embeddinggemma_engine', 'gemma_emb_engine', 'sentence_transformers', 'boxmot')"
         " if m in sys.modules]\n"
         "assert not loaded, loaded"
     )
@@ -404,6 +417,14 @@ def test_an_empty_cached_frame_is_decoded_again(m: Master, every_frame: Run) -> 
     _, _, path = first[0]
     path.write_bytes(b"")  # what a crash before the data reached the disk could leave
     cached_frames(m, every_frame)
+    assert path.stat().st_size > 0
+
+
+def test_an_empty_cached_clip_is_cut_again(m: Master, every_frame: Run) -> None:
+    media_id, idx, _ = cached_frames(m, every_frame)[0]
+    ((_, _, path),) = cache_clips(m, [(media_id, idx)], 0.5)
+    path.write_bytes(b"")  # audit 2026-12-07 §1.7: was taken as cached
+    cache_clips(m, [(media_id, idx)], 0.5)
     assert path.stat().st_size > 0
 
 

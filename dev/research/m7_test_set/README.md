@@ -1,6 +1,6 @@
 # M7 step 2: LTD split by days, and a test set checked per track
 
-**The question:** can a person check a real-footage test set, at a known cost per clip, and does it hold LTD's tiny people? The plan and its pass/fail: [M7.md, step 2](../../notes/milestones/M7.md#step-2-ingest-split-by-days-a-checked-test-set).
+**The question:** can a person check a real-footage test set, at a known cost per clip, and does it hold LTD's tiny people? **Pass, set before looking:** the 24 clips checked, minutes per frame known, the checked truth stored as a person's work and backed up, SAM3 and stock scored on it per season and part of day. **Fail:** the person can't decide on the tiniest people even with the clip (then the test gets a stated minimum size).
 
 ## 2a · The split and the ingest
 
@@ -27,10 +27,16 @@ Test days: 2020-05-26, 05-27, 06-09, 06-17, 07-09, 07-11, 08-21, 08-28; 2021-01-
 
 ## 2b · Tracks to check
 
-[tracks.py](tracks.py) (`cpu`, `gpu`, `track`); the tracker is the new `boxmot.track` servant (ByteTrack, settings and reasons in [M7.md](../../notes/milestones/M7.md#step-2-ingest-split-by-days-a-checked-test-set)).
+[tracks.py](tracks.py) (`cpu`, `gpu`, `track`); the tracker is the new `boxmot.track` servant (ByteTrack; why, and its settings, below).
 
 - **The clips** ([test_clips.json](test_clips.json), seed 0): one full-length test clip per month and part of day (day 09–17, night 21–06, twilight the rest, by the clip's start hour, as in the probe), 24 in all, on 14 of the 16 test days.
 - **Frame sets:** the clips at 5 fps, `20261206-081926-research.m7_test_clips-8b18` (14,424 frames, 601 per clip); the test frames, every 50th of those (one every 10 s, 0 to 120 s), `20261206-081926-research.m7_test_frames-6835` (312 frames, 13 per clip).
+- **Why ByteTrack** (the user and the agent, 2026-12-06, from the vendored BoxMOT at `8351f5c7`):
+  - **Its one idea fits SAM3's weak spot.** It matches confident boxes first, then uses low-score boxes to keep existing tracks alive, so a person whose score dips below the gate for a few frames stays one track.
+  - **No appearance model is possible here.** ReID weights are trained on colour crops of people; these are 8×20 px thermal blobs. That removes what makes the trackers above it in BoxMOT's table win (OccluBoost, BoostTrack, StrongSort); OccluBoost without ReID is ByteTrack's second pass plus MOT17-tuned extras (tentative confirmation, a 73 px² box-area floor, shrink-gated motion damping) that can drop tiny people.
+  - **OC-SORT's gain is erratic motion** (SportsMOT 76.3 vs ByteTrack 67.9 HOTA); on walking pedestrians (MOT17) ByteTrack leads, 67.7 vs 66.4, and people on a quay walk straight.
+  - **Not SAM3's own video tracking:** at most 16 objects per session, VRAM per object, and every frame up front.
+- **Settings** (BoxMOT's names): `min_conf` 0.1, SAM3's floor, so the second pass sees every box; `track_thresh` 0.5, the training gate (D-39), not the default 0.6; `max_lost_frames` 30 (6 s at 5 fps, the default); IoU association; no camera-motion compensation (a fixed camera).
 - **ByteTrack's behaviour, checked on toy input before the run:** a frame with no boxes gives no rows (no predicted phantom boxes); a new track's first box gets no id (a track is confirmed on its second hit); a low-score box during a short dropout is not re-attached, and the track resumes with the same id on the next confident box. So some boxes ≥ 0.5 stay untracked; at the check, each one on a test frame gets its own answer.
 - **Runs:** SAM3 "person" (floor 0.1, no masks) `20261206-081935-sam3.concept-1022`: 645,655 boxes on 14,424 frames, 0.17 s per frame (40 min), peak 5.6 GiB. ByteTrack `20261206-090239-boxmot.track-b958`: 562 tracks, 10 s on CPU.
 
@@ -48,12 +54,16 @@ Test days: 2020-05-26, 05-27, 06-09, 06-17, 07-09, 07-11, 08-21, 08-28; 2021-01-
   - **Swaps happen, and for this concept most don't matter.** Several tracks jump straight across the frame from one person to another. For a person test set, a box moving from one person to another is still a person.
   - **What does matter can't be answered once per track.** A seated group on a summer evening (2020-06-17 18:06, track 222): the track starts on a walker, moves to a seated person, and from 87 s its box spans two people. Those frames' boxes are wrong, and a single yes/no per track misses that.
 
-**So for a presence concept the track is context, not the unit of checking.** One answer per track pays for a modifier (a hat belongs to one person, so a whole track shares the answer), not for presence, where each box can be right or wrong on its own. 2c, agreed, follows from this: [M7.md, 2c](../../notes/milestones/M7.md#step-2-ingest-split-by-days-a-checked-test-set).
+**So for a presence concept the track is context, not the unit of checking.** One answer per track pays for a modifier (a hat belongs to one person, so a whole track shares the answer), not for presence, where each box can be right or wrong on its own. 2c, agreed, follows from this: [2c](#2c--the-check).
 
 ## 2c · The check
 
 Per frame with tracks as context (the user, 2026-12-06). [check.py](check.py) `view` builds it, `file` files it with the effort.
 
+- **The rules the person checked by** (the user, 2026-12-06), from SAM3's boxes ≥ 0.5 (D-33):
+  - delete or fix wrong boxes, draw missed people;
+  - a distant group whose members can't be told apart is one `crowd` box (an ignore region, D-34), with a `person` box kept on anyone inside it who can be;
+  - **a box is about this frame:** the clip says what a blob is (a blob that walks off as a person is a `person`), not where someone will be; a person fully hidden on this frame gets no box, a partly hidden one is boxed where visible.
 - **Order:** `20261206-121350-research.m7_check_order-b12b`, the 312 test frames ranked clip by clip. The day, twilight and night clips are drawn first (seed 0) and the other 21 follow, each in time order. The effort is measured on the first 39 frames.
 - **The view** `m7_test_check` (FiftyOne, grouped: slice `frame`, the still you draw on, and slice `clip`, ±2 s at 25 fps; the clips take 27 MB in `store/clips/`):
 
@@ -145,7 +155,7 @@ Per frame with tracks as context (the user, 2026-12-06). [check.py](check.py) `v
 - **151–176** were checked in FiftyOne, and the agent tagged them `done` at the user's request (edit times saved first: `review_2026-12-07_151-176_before_tagging.json`).
 - **155 and 177–311** were checked in the quick check page ([quick.py](quick.py), D-16). Answers and times are in `workspace/research/m7_test_set/quick/answers.json`.
 - **The user's report:** about 16 min for the pass, and "quality also much higher". Saved changes span 25 min of clock time.
-- **Approval mix-up:** the user moved on with D, which then didn't approve. So 108 frames with nothing left open were approved by the agent on the user's word, and each is marked as such (a copy from before: `answers_before_retro_approval_2026-12-07.json`). On 28 frames the user moved past 95 open boxes, and those were sent back. D now approves a frame that has no open box.
+- **Approval mix-up:** the user moved on with D, which then didn't approve. So the agent approved frames with nothing left open on the user's word, each marked as such (a copy from before: `answers_before_retro_approval_2026-12-07.json`). On 28 frames the user had moved past 95 open boxes; those were sent back first. In the end, per `answers.json`, **127 of the 136 frames carry the agent's approval** (stamped in two batches, 102 and 25) and 9 the user's own. The filing's note says "135 of 136", which is wrong; the counts here are from the answers (audit 2026-12-07 §2.6). Either way every frame's boxes are the user's. D now approves a frame that has no open box.
 
 **Filed: all 312 frames, `20261207-004943-human.annotate-3c62`** (24 clips; backed up in `workspace/backups/rin_human_runs_20261207-004949.tar.gz`). This supersedes the 0–150 filing `20261206-180222-human.annotate-c27b`, which 2d's first spread used.
 - **What it holds:** 737 `person` boxes on 199 frames, and 284 `crowd` boxes on 182 frames. 86 person boxes sit inside a crowd box and are kept (D-34).
@@ -188,3 +198,37 @@ No model puts a box ≥ 0.5 on any of the 82 frames with no person and no crowd.
 - **Night is where SAM3 is weakest too** (0.81), on few people (67 in 104 frames).
 - **Upscaling hurts stock on 384-wide frames** (1280 below 640 on every resample), as in the probe. Step 4 checks `imgsz` before the curve.
 - **The full set narrows the spread:** a mid-range model's interval goes from about 0.19 wide to 0.16. That still separates the teacher from stock and a student from stock. Past selection gaps were +0.02 to +0.10 (D-49), and the paired gap between two students will be tighter than these intervals; how much tighter is unknown until there are students.
+
+## 2e · The recheck: the same 30 frames checked again (M7 close, 2026-12-08)
+
+[recheck.py](recheck.py). 30 of the 312 frames, all with a person (10 day, 10 twilight, 10 night; seed 0, at most 3 per clip), frame set `20261208-002834-research.m7_blind-a9d4`. The user checked them again in `rin.check` from SAM3's boxes ≥ 0.5, each open, with the ±2 s clip; no judge, no flags. Filed as `human.annotate` (in `recheck.json`), compared with the first filing at IoU 0.5. A blind redraw was tried first and dropped: drawing blind misses about a tenth ([m3_pilot](../m3_pilot/README.md)), so it is no yardstick.
+
+| People | Count |
+|---|---|
+| In both checks | 67 |
+| Only in the first | 35, of which **31 sit inside a crowd box of the recheck** |
+| Only in the recheck | 3, of which 1 inside a crowd box of the first |
+| Crowd boxes, first / recheck | 42 / 41 |
+
+- **Clear people hold:** away from crowds the two checks differ on 6 people against 67 agreed.
+- **The crowd edge doesn't:** 31 people the first check kept as people inside a crowd (D-34) went into the crowd the second time. 11 of them are SAM3 boxes the recheck's crowd box answered on its own (an open box inside a crowd is settled by it); the first check had started them as `person` (D-55's confirmed boxes). The other 20 the person drew the first time, partly from the judge's "missed person" hints; this time they drew only the crowd.
+
+**What it does to scores** (AP50 on the 30 frames, against the first check and the recheck):
+
+| Model | First | Recheck | Shift |
+|---|---|---|---|
+| SAM3 | 0.877 | 0.930 | +0.053 |
+| stock@640 | 0.575 | 0.704 | +0.129 |
+| random in turns 25 (3 seeds, per-day curve) | 0.803 | 0.888 | +0.045 to +0.134 |
+| people in turns 25 | 0.821 | 0.925 | +0.068 to +0.136 |
+| random in turns 500 | 0.914 | 0.972 | +0.053 to +0.062 |
+| people in turns 500 | 0.925 | 0.983 | +0.045 to +0.068 |
+
+**Verdict:**
+- **Absolute scores rest on where the crowd edge falls.** Against the recheck, every model scores 0.05–0.13 higher on these frames, because far blobs the first check asked models to find are ignore regions there. That is bigger than people-vs-random's small-budget gap.
+- **The comparisons hold.** People in turns stays ahead of random at 25 (+0.018 first, +0.037 recheck) and level at 500 (+0.011 both), and every student stays well above stock under both checks.
+- **The crowd edge is a definition, and it should be set by rule, not by the check's starting state.** Where a check starts boxes as `person`, the people inside a crowd stay; where it starts them open, a crowd box settles them.
+- **For the next check's labelling talk (the agent's suggestion; the rule itself is agreed before each check, D-16):**
+  - a person is anyone you can follow on their own over the ±2 s clip, however far; the rest of a group is one crowd box, and inside it `1` on each blob you can follow;
+  - every starting box open, the judge's confirmed ones included (one key each: 504 on this test set);
+  - every result scored twice: everyone, and with people shorter than the far band as ignore regions (`export.coco(min_height_px=...)`, the floor set from the footage first; here the far band is about 9–14 px tall). M7's write-up reports both.

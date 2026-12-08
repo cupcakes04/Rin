@@ -13,7 +13,7 @@ flowchart LR
     OPT --> CFG["One tracker config<br/>per deployment"] --> EDGE["Edge device loads it"]
 ```
 
-Tuning belongs to **deployment**. Labelling doesn't need BoxMOT, because SAM3 tracks on its own.
+Tuning belongs to **deployment**. Labelling uses BoxMOT untuned, as context: M7's check linked SAM3's per-frame boxes with ByteTrack to show a person their clip ([m7_test_set 2b](../../research/m7_test_set/README.md)), since SAM3's own video tracking needs every frame up front.
 
 ## Known traps (from v1)
 

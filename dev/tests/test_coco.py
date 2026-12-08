@@ -78,6 +78,12 @@ def test_export_coco_refuses_dropping_a_class_truth_lacks(m: Master, scene: dict
         export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"}, drop=["person"])
 
 
+@pytest.mark.parametrize("bad", [True, 0, -3, "10"])
+def test_export_coco_refuses_a_bad_min_height(m: Master, scene: dict, bad) -> None:
+    with pytest.raises(ValueError, match="min_height_px"):  # True is not 1 px (audit 2026-12-07 §1.7)
+        export.coco(m, scene["truth"], classes=["person"], crowd={"crowd": "person"}, min_height_px=bad)
+
+
 def test_export_coco_refuses_an_unknown_class(m: Master, scene: dict) -> None:
     with pytest.raises(ValueError, match="crowd"):
         export.coco(m, scene["truth"], classes=["person"])

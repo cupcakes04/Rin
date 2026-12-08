@@ -3,7 +3,7 @@
     uv run --project src/rin/viewer python dev/research/m7_test_set/apply_blind.py   # FiftyOne's environment
     uv run python dev/research/m7_test_set/check.py file                             # then file again
 
-Agreed by the user 2026-12-06 (M7.md, 2c): each box of the blind look gets the class the person
+Agreed by the user 2026-12-06 (m7_test_set README, 2c): each box of the blind look gets the class the person
 gave it blind. Per box, the person box of the check that matches it best (IoU >= 0.5), if any:
 - person:     kept; if none matches, the box is added as a person;
 - not_person: the match is removed;

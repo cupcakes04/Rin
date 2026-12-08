@@ -64,6 +64,10 @@ def embed(
     what = list(what)
     if not what or any(k not in KINDS for k in what) or len(set(what)) != len(what):
         raise ValueError(f"what must be distinct kinds from {KINDS}, got {what!r}")
+    if "frame_sets" not in frames.tables:
+        raise TypeError(f"dinov3.embed needs a frame set; {frames.id} wrote {frames.tables}")
+    if not m.sql("SELECT 1 FROM frame_sets WHERE run_id = ? LIMIT 1", [frames.id]).fetchall():
+        raise ValueError(f"Frame set {frames.id} is empty")  # else the job fails late, on a (0, dim) array
 
     config = {"size": list(size), "what": what, "batch_size": batch_size}
     with m.writer(step="dinov3.embed", config=config, inputs=[frames.id], model=model) as w:

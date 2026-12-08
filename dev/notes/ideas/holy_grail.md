@@ -4,7 +4,7 @@
 
 ## Where it stands
 
-What is known, and how solid it is, lives in the [research findings](../../research/README.md); this file holds the idea. After M6 (D-49): the selection that wins is simple (frames where the teacher saw the concept, cameras in turns), and the hard part is the teacher's errors and the cost of removing them. Round 2 (step 10) has never run, and only people on MEVA have been trained from real footage.
+What is known, and how solid it is, lives in the [research findings](../../research/README.md); this file holds the idea. After M6 (D-49): the selection that wins is simple (frames where the teacher saw the concept, cameras in turns), and the hard part is the teacher's errors and the cost of removing them. After M7, on real thermal footage (one camera, new days): students on the teacher's unchecked labels beat stock from 25 frames; on a busy camera, picking the teacher's frames gives no measured edge over random and raises false alarms on idle footage (D-41); a motion cut before the teacher pays. Round 2 (step 10) has never run.
 
 ## 1. The problem
 
@@ -42,10 +42,10 @@ flowchart TB
 | 4 Shortlist | Rank candidates by a text query, label only the top | Tried with EmbeddingGemma 2 in M6 step 3 and failed ([m6_shortlist](../../research/m6_shortlist/README.md)): a frame's vector dilutes a small object. Every candidate goes to SAM3 |
 | 5 Label | SAM3 concept prompt (the task's class) gives boxes and masks, on every candidate | Training keeps boxes ≥ 0.5 (D-39). M5: 51,119 frames in about 3 h |
 | 6 Select | Spend budget N on the labelled candidates | Methods in §3; reading SAM3's labels is allowed here (D-44) |
-| 7 Check | A person accepts or rejects frames and records | The test set is checked in full; training frames so far go unchecked |
+| 7 Check | A person accepts or rejects frames and records | The test set is checked in full, an AI routing the person's attention (D-55); training frames so far go unchecked |
 | 8 Train | YOLO on the exported set (native format, D-12) | RF-DETR if YOLO hits a dead end |
 | 9 Evaluate | AP on the fixed test set | §5 |
-| 10 Mine | Frames where the student is unsure or disagrees with SAM3 feed the next round | Makes it a loop, not a one-off (the loop milestone) |
+| 10 Mine | Frames where the student is unsure or disagrees with SAM3 feed the next round | Makes it a loop, not a one-off ([parked](../milestones/README.md#parked-debt), D-57). Its risk: where student and teacher share an error, mining never sees it, and a disagreement trained on without a check can teach the teacher's error again |
 
 ## 3. Selection methods to compare
 
@@ -106,7 +106,7 @@ This is the most likely place the idea fails at first, and the most interesting 
 - **Small people.** MEVA cameras are wide and far away, so SAM3 may miss distant people unless frames are tiled. Measure on the test set before blaming selection.
 - **Leakage.** Never split by frame (D-13).
 - **Thresholds don't travel.** M2's numbers (motion ≥ 0.002, cosine 0.99) fit this gym, this model and this input size; another camera or model shifts them. What transfers is a rule set *relative to each stream*: a cut-off taken from the stream's own distribution (e.g. drop frames closer than a typical 0.5 s neighbour), vectors with the camera's mean removed, or a budget instead of a threshold. The fully general signal comes in round 2: the student's own uncertainty is defined by the model being trained, not by the footage. A VLM fits semantic filters ("frames with someone carrying a box", [search.md](search.md)), not near-duplicate removal.
-- **Synthetic footage is busy all the time.** Smart Spaces' clips are 5 minutes of constant activity (dedupe keeps 93–99% of the busy scenes), unlike real CCTV, which is mostly idle. So M5 and M6 can't measure the biggest before-the-teacher saving on real footage: a motion filter and dedupe dropping idle hours before SAM3 sees them. Motion belongs there, as a filter; as a ranker after the teacher it failed in M5, because it ranks by whatever moves most (walking workers), not by the concept. Measuring it needs long real footage with idle stretches: [M7](../milestones/README.md) (D-46).
+- **Synthetic footage is busy all the time.** Smart Spaces' clips are 5 minutes of constant activity (dedupe keeps 93–99% of the busy scenes), unlike real CCTV, which is mostly idle. So M5 and M6 can't measure the biggest before-the-teacher saving on real footage: a motion filter and dedupe dropping idle hours before SAM3 sees them. Motion belongs there, as a filter; as a ranker after the teacher it failed in M5, because it ranks by whatever moves most (walking workers), not by the concept. Measured on LTD in M7 (D-46): at 0.2 fps, a block-motion cut spares 41% of what the rate keeps, at 97% of moving appearances kept ([m7_cost](../../research/m7_cost/README.md)).
 - **Cost.** SAM3 time per frame sets what a new concept costs: about 3 h for M5's 51,119 candidates. The shortlist (step 4) tried to cut it and failed (M6).
 
 ## 7. Later

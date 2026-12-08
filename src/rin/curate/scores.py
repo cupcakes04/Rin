@@ -30,7 +30,7 @@ SCORES = {
               "rate. A frame less than the gap from the start is compared with the frame the gap "
               "after it. Not set when there is no other frame to compare with (an image)",
     "motion_block": "The largest mean change in any BLOCK x BLOCK block, after taking the frame's "
-                    "median change away from every pixel: a small mover barely moves the whole-frame "
+                    "median signed change away from every pixel: a small mover barely moves the whole-frame "
                     "mean, and a camera's gain or exposure shift moves every pixel at once (audit "
                     "2026-11-30 §3.4). Same comparison frame as motion",
     "blur": "Variance of the Laplacian of the brightness (0-1 scale): low means few sharp edges",
@@ -52,12 +52,21 @@ def _blur(gray: Gray) -> float:
 
 
 def _motion_block(a: Gray, b: Gray) -> float:
-    change = np.abs(b - a)
-    change -= np.median(change)
-    h, w = (change.shape[0] // BLOCK) * BLOCK, (change.shape[1] // BLOCK) * BLOCK
+    # The median of the signed change, then the size: a gain shift moves every pixel the same way, and a
+    # dark mover under a brightening still stands out (the size first would cancel it; audit 2026-12-07 §1.5).
+    diff = b - a
+    change = np.abs(diff - np.median(diff))
+    height, width = change.shape
+    h, w = (height // BLOCK) * BLOCK, (width // BLOCK) * BLOCK
     if not h or not w:
         raise ValueError(f"a {change.shape} scoring copy is smaller than one {BLOCK} px block")
-    return float(change[:h, :w].reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK).mean(axis=(1, 3)).max())
+
+    def peak(c: Gray) -> float:
+        return float(c.reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK).mean(axis=(1, 3)).max())
+
+    # Two grids, from the top-left and the bottom-right corner, so whole blocks cover every pixel
+    # (320x180 leaves 4 rows over).
+    return max(peak(change[:h, :w]), peak(change[height - h:, width - w:]))
 
 
 def _compared_with(pts: np.ndarray, idx: list[int], gap: float) -> list[int | None]:
@@ -91,7 +100,7 @@ def score_frames(m: Master, frames: Run, names: list[str], *, motion_gap: float 
 
     config = {"names": names, "width": SCORE_WIDTH, "dark_below": DARK_BELOW, "bright_above": BRIGHT_ABOVE}
     if wants_motion:
-        config |= {"motion_gap": motion_gap, "block": BLOCK}
+        config |= {"motion_gap": motion_gap, "block": BLOCK, "block_median": "signed"}  # "abs" before 2026-12-08
     with m.writer(step="curate.score_frames", config=config, inputs=[frames.id]) as w:
         per_media = m.sql(
             """SELECT d.media_id, d.path, d.width, d.height, list(s.frame_idx ORDER BY s.frame_idx),

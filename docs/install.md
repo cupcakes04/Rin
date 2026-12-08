@@ -65,7 +65,7 @@ frames = core.sample(m, pool, fps=2)
 m.sql("SELECT camera, count(*) AS clips, sum(n_frames) AS frames FROM media GROUP BY camera").df()
 ```
 
-Ingesting the 24 pool clips decodes every frame once, which took about 100 s on this machine. Everything Rin writes goes to `workspace/store/`. Once it holds a person's work (a `human.annotate` run), never delete it to start over: only its frame cache, `store/frames/`, is safe to delete. Back up the human runs after each labelling session: `bash dev/scripts/backup_human_runs.sh` writes a dated archive to `workspace/backups/` (it survives a deleted store, not a broken disk; pass a folder to put it elsewhere). What each call does, and the rules behind it: [core.md](core.md).
+Ingesting the 24 pool clips decodes every frame once, which took about 100 s on this machine. Everything Rin writes goes to `workspace/store/`. Once it holds a person's work (a `human.annotate` run), never delete it to start over: only its frame cache, `store/frames/`, is safe to delete. Back up a person's work after each labelling session: `bash dev/scripts/backup_human_runs.sh` writes the human runs, the checks' answers (filed or not) and the research pages' answer files to a dated archive to `workspace/backups/` (it survives a deleted store, not a broken disk; pass a folder to put it elsewhere). What each call does, and the rules behind it: [core.md](core.md).
 
 ## 6. The DINOv3 environment (GPU)
 
@@ -115,3 +115,16 @@ hf download google/embeddinggemma-2 --revision f9972ac22e696a105c482202646979e33
 ```
 
 Check: `src/rin/servants/gemma/.venv/bin/python -c "import torch, embeddinggemma_engine; print(torch.cuda.is_available())"` prints `True`.
+
+## 10. The BoxMOT environment (CPU)
+
+`boxmot.track` links a detection run's boxes into tracks with BoxMOT, an upstream repo vendored unchanged in `vendors/boxmot`, in a separate environment defined in `src/rin/servants/boxmot/pyproject.toml`. It runs on the CPU (ByteTrack needs no model). The first `track` call creates it; to create it ahead of time:
+
+```bash
+git submodule update --init vendors/boxmot
+uv sync --locked --project src/rin/servants/boxmot
+```
+
+Check: `src/rin/servants/boxmot/.venv/bin/python -c "import boxmot; print(boxmot.__version__)"` prints a version.
+
+BoxMOT is AGPL-3.0: Rin uses it to make labels for research, not inside anything shipped.

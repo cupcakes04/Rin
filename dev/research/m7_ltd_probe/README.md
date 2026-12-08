@@ -67,4 +67,4 @@ SAM3's boxes ≥ 0.5 for the look: car 26, 27 and 120 (January, April, August), 
 
 ## Next
 
-The full footage was downloaded on 2026-12-06 ([heavy_data](../../notes/heavy_data.md#ltd-thermal-m7)); M7 continues in [milestones/M7.md](../../notes/milestones/M7.md).
+The full footage was downloaded on 2026-12-06 ([heavy_data](../../notes/heavy_data.md#ltd-thermal-m7)); What M7 found next: [research findings](../README.md).

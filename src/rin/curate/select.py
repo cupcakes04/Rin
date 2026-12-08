@@ -1,7 +1,7 @@
 """curate.select: a ranked selection of frames for labelling (D-28, D-38).
 
 Every method writes a frame set whose `rank` orders the picks, so budget N is the first N.
-With scope "stream", every method works on each stream (one camera, day and split) alone, and
+With scope "stream", every method works on each stream (one camera in one split, all its days) alone, and
 the streams take turns in the merged ranking, in an order shuffled by the seed, so every budget
 is spread evenly over the cameras and methods differ only in the order within a stream. With
 scope "pool", the method ranks all frames as one: needed when there are more cameras than the
@@ -94,6 +94,7 @@ def select(
     config = {"method": method, "n_max": n_max, "seed": seed, "scope": scope}
     if scope == "stream":
         config["stream_order"] = "seeded"  # before 2026-11-29 streams took turns in name order
+        config["stream"] = "camera"  # before 2026-12-08 a stream was a camera's day (audit 2026-12-07 §2.3)
     if emb is not None:
         config["kind"] = kind
     if clusters is not None:
@@ -102,7 +103,7 @@ def select(
     with m.writer(step="curate.select", config=config, inputs=inputs) as w:
         per_box = emb is not None and kind in BOX_KINDS
         rows = m.sql(
-            f"""SELECT s.media_id, s.frame_idx, e.row, {stream_sql()} AS stream
+            f"""SELECT s.media_id, s.frame_idx, e.row, {stream_sql(day=False)} AS stream
                 FROM frame_sets s
                 JOIN media d USING (media_id)
                 LEFT JOIN (SELECT * FROM embeddings WHERE run_id = ? AND kind = ?

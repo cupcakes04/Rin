@@ -71,7 +71,8 @@ def test_random_takes_cameras_in_turns_and_needs_no_vectors(m: Master, frames: R
     turns = [c for c, _ in picks[:24]]
     assert turns == [turns[0], turns[1]] * 12 and set(turns[:2]) == {"A", "B"}  # B's 12 run out, A's last 4 follow
     assert sorted(picks) == sorted((c, i) for _, i, c in _keys(m, frames))
-    assert sel.config == {"method": "random", "n_max": 28, "seed": 3, "scope": "stream", "stream_order": "seeded"}
+    assert sel.config == {"method": "random", "n_max": 28, "seed": 3, "scope": "stream", "stream_order": "seeded",
+                          "stream": "camera"}
     assert sel.inputs == [frames.id]
     assert _picks(m, curate.select(m, frames, None, method="random", n_max=28, seed=3)) == picks
     assert _picks(m, curate.select(m, frames, None, method="random", n_max=28, seed=4)) != picks
@@ -123,6 +124,23 @@ def test_kmeans_stratified_takes_one_frame_per_cluster_first(m: Master, frames: 
     # B has 12 frames, so only 3 blobs: one of its 4 clusters is half a blob.
     assert {blob[i] for c, i in first_round if c == "B"} == {0, 1, 2}
     assert len(set(picks)) == 28 and sel.config["clusters"] == 4
+
+
+def test_a_cameras_days_take_no_turns(m: Master, workspace: Path) -> None:
+    """Camera A on two days and camera B on one: the turns are A, B, A, B, ... (per camera), not
+    A's first day, A's second day, B (audit 2026-12-07 §2.3)."""
+    folder = workspace / "media" / "days"
+    folder.mkdir()
+    for name in ("A1", "A2", "B1"):
+        make_clip(folder / f"{name}.mkv", CFR_STARTS_MS[:6], rate=10)
+
+    def describe(path: Path) -> dict:
+        return {"site": "gym", "camera": path.stem[0], "started_at": datetime(2018, 3, 6 + int(path.stem[1]), 10, 0)}
+
+    frames = core.sample(m, core.ingest(m, folder, split="pool", describe=describe), fps=10)
+    turns = [c for c, _ in _picks(m, curate.select(m, frames, None, method="random", n_max=18, seed=0))]
+    assert turns[:12] == [turns[0], turns[1]] * 6 and set(turns[:2]) == {"A", "B"}  # B's 6 run out, A's other 6 follow
+    assert turns[12:] == ["A"] * 6
 
 
 def test_streams_take_turns_in_an_order_the_seed_shuffles(m: Master, frames: Run) -> None:

@@ -4,7 +4,8 @@
     uv run python dev/scripts/superseded_runs.py --delete   # after the user's yes
 
 A run is kept when the current notes, write-ups, scripts or docs cite it (full id, or a 4-character
-suffix no other run shares), when it carries a milestone tag (a key `m1`, `m2`, ...: research
+suffix no other run shares), when a research result file (workspace/research/**/*.json, the numbers
+write-ups quote) or a check's task.json (workspace/store/checks/, filed or not) names its full id, when it carries a milestone tag (a key `m1`, `m2`, ...: research
 scripts tag the runs they find by tag, e.g. {"m6": "step4b"}), when it is a person's work or an
 ingest, when a kept run depends on it, or when it is a prediction or score of a kept model (the
 numbers write-ups report). Audit reports don't count: they are read once, at triage. Everything
@@ -32,6 +33,11 @@ for root in ("dev/notes", "dev/research", "dev/scripts", "docs"):
 text += Path("CLAUDE.md").read_text()
 tokens = set(re.findall(r"\b[0-9a-f]{4}\b", text))
 pinned = {r for r in runs if r in text or (r[-4:] in tokens and len([x for x in runs if x[-4:] == r[-4:]]) == 1)}
+# Full ids only here: result files are long, and a 4-character match in them would pin by accident.
+# Audit 2026-12-07 §1.6: 28 runs M7's write-ups rest on were cited only in these files.
+results = " ".join(p.read_text() for p in [*Path("workspace/research").rglob("*.json"),
+                                            *Path("workspace/store/checks").glob("*/task.json")])
+pinned |= {r for r in runs if r in results}
 pinned |= {r for r, _, _, tags in rows if any(MILESTONE_TAG.match(k) for k in json.loads(tags or "{}"))}
 pinned |= {r for r, (step, _) in runs.items() if step.startswith("human.") or step == "core.ingest"}
 keep, todo = set(), list(pinned)

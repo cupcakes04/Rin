@@ -40,7 +40,7 @@
 <script>
 "use strict";
 // Served by rin.check: /data gives the task (classes, frames, their starting boxes, marks, lines) and the answers so far.
-const W = 960, VW = 576, HANDLE = 6, OPEN = "open", GONE = "gone";
+const W = 960, VW = 576, HANDLE = 6, OPEN = "open", GONE = "gone", MIN_SIDE = 0.002;  // a box side, as a share of the frame
 const CLASS_COLORS = ["#3ddc84", "#ff9f1c", "#c77dff", "#00bbf9", "#f15bb5", "#9ef01a"];
 const CROWD_COLOR = "#4ea1ff", OPEN_COLOR = "#ffd23f", GONE_COLOR = "#ff5c5c", MARK_COLOR = "#e6e9ee";
 const PATH_COLORS = ["#ff9f1c", "#c77dff", "#2ec4b6", "#f15bb5", "#9ef01a", "#00bbf9"];
@@ -106,7 +106,7 @@ async function load() {
 }
 
 function show() {
-  const f = frames[i], a = answers[f.rank];
+  const f = frames[i], a = pending[f.rank] || answers[f.rank];  // a save still in flight is the newest truth
   boxes = JSON.parse(JSON.stringify(a ? a.boxes : f.boxes));
   history = []; zoom = 1; ox = 0; oy = 0; hover = -1; sel = -1; msg("");
   H = Math.round(W * f.height / f.width); VH = Math.round(VW * f.height / f.width);
@@ -118,6 +118,7 @@ function show() {
   draw();
 }
 
+function approved(f) { const a = answers[f.rank]; return Boolean(a && a.approved_at); }
 function openIn(f) { const a = answers[f.rank]; return openOf(a ? a.boxes : f.boxes); }
 function nextWhere(test) {
   for (let d = 1; d <= frames.length; d++) { const j = (i + d) % frames.length; if (test(frames[j], j)) return j; }
@@ -207,14 +208,27 @@ const target = () => (sel >= 0 ? sel : hover);
 function setClass(k, cls) { if (k >= 0) change(() => { boxes[k].class = cls; }); }
 function remove(k) { if (k < 0) return; change(() => { boxes.splice(k, 1); }); sel = -1; hover = -1; draw(); }
 
-async function save(approve) {
+let saving = Promise.resolve(true);  // saves go one at a time, in the order they were made
+const pending = {};  // rank -> the newest save made but not yet landed, so a quick return to the frame shows it
+function save(approve) {
+  // read the frame and its boxes now: by the time an earlier save lands, the user may be on another frame
   const f = frames[i];
   // "not this" boxes stay drawn while the frame is open (a right-click brings them back) but are never saved
-  const body = { rank: f.rank, approve, boxes: boxes.filter(b => b.class !== GONE && !(approve && settled(b, boxes))).map(b => ({ class: b.class, xywh: b.xywh })) };
-  const r = await fetch("/save", { method: "POST", body: JSON.stringify(body) });
+  const body = { rank: f.rank, approve, boxes: boxes.filter(b => b.class !== GONE && !(approve && settled(b, boxes))).map(b => ({ class: b.class, xywh: b.xywh.slice() })) };
+  pending[f.rank] = body;
+  const p = saving.then(() => saveNow(f, body, approve));
+  saving = p.catch(() => false);
+  return p;
+}
+async function saveNow(f, body, approve) {
+  let r;
+  try { r = await fetch("/save", { method: "POST", body: JSON.stringify(body) }); }
+  finally { if (pending[f.rank] === body) delete pending[f.rank]; }
   if (!r.ok) { msg(await r.text()); return false; }
   const now = new Date().toISOString(), prev = answers[f.rank] || {};
-  answers[f.rank] = { boxes: body.boxes, saved_at: now, approved_at: approve ? now : prev.approved_at };
+  const reopened = body.boxes.some(b => b.class === OPEN);  // the server opens an approved frame again too
+  answers[f.rank] = { boxes: body.boxes, saved_at: now, approved_at: approve ? now : reopened ? null : prev.approved_at };
+  if (approve && frames[i] === f) boxes = boxes.filter(b => !settled(b, boxes));  // answered by a crowd box: gone
   return true;
 }
 
@@ -263,7 +277,10 @@ canvas.addEventListener("mousemove", e => {
     let x0 = bx, y0 = by, x1 = bx + bw, y1 = by + bh;
     if (drag.corner === 0 || drag.corner === 2) x0 = x; else x1 = x;
     if (drag.corner === 0 || drag.corner === 1) y0 = y; else y1 = y;
-    boxes[sel].xywh = [Math.min(x0, x1), Math.min(y0, y1), Math.max(Math.abs(x1 - x0), 1e-4), Math.max(Math.abs(y1 - y0), 1e-4)];
+    const side = (a, b) => { let lo = Math.min(a, b), hi = Math.max(a, b);  // at least MIN_SIDE, inside the frame
+      if (hi - lo < MIN_SIDE) { hi = Math.min(1, lo + MIN_SIDE); lo = hi - MIN_SIDE; } return [lo, hi - lo]; };
+    const [nx, nw] = side(x0, x1), [ny, nh] = side(y0, y1);
+    boxes[sel].xywh = [nx, ny, nw, nh];
     draw();
   }
 });
@@ -297,10 +314,13 @@ window.addEventListener("keydown", async e => {
     e.preventDefault();
     if (open()) { msg(`${open()} box(es) still open: answer each before approving`); return; }
     if (await save(true)) {
-      const next = frames.findIndex((f, j) => j > i && !(answers[f.rank] && answers[f.rank].approved_at));
-      if (next >= 0) go(next); else { draw(); msg("Every frame is approved. Tell the agent to file the check."); }
+      const next = nextWhere(f => !approved(f));
+      if (next >= 0 && next !== i) go(next); else { draw(); msg("Every frame is approved. Tell the agent to file the check."); }
     }
-  } else if (k === "arrowright" || k === "d") { if (!open()) await save(true); go(i + 1); }  // a clear frame is approved on the way out
+  } else if (k === "arrowright" || k === "d") {  // a clear frame is approved on the way out, once; a refused save stays put
+    if (!open() && !approved(frames[i]) && !(await save(true))) return;
+    go(i + 1);
+  }
   else if (k === "arrowleft" || k === "a") go(i - 1);
   else if (k === "n") { const n = nextWhere(f => openIn(f)); if (n >= 0) go(n); else msg("No frame has an open box"); }
   else if (k === "m") { const n = nextWhere(f => f.marks.length); if (n >= 0) go(n); else msg("No frame has a mark"); }

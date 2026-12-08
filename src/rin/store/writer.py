@@ -9,6 +9,7 @@ import getpass
 import hashlib
 import json
 import os
+import threading
 import secrets
 import shutil
 import subprocess
@@ -82,7 +83,8 @@ def _fsync(path: Path) -> None:
 def write_durably(target: Path, write: Callable[[Path], None]) -> None:
     """Write a file under a temporary name, push it to disk, then rename it into place: after a
     crash the file is either whole or absent, never empty or half-written."""
-    partial = target.with_name(f"{target.name}.{os.getpid()}.partial")
+    # Unique per thread too: two threads of one process (a check page's saves) must not share it.
+    partial = target.with_name(f"{target.name}.{os.getpid()}.{threading.get_ident()}.partial")
     try:
         write(partial)
         _fsync(partial)

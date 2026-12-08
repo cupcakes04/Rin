@@ -61,7 +61,7 @@ emb    = dinov3.embed(m, frames, model="facebook/dinov3-vitl16-pretrain-lvd1689m
 cands  = curate.dedupe(m, frames, emb, cosine_max=0.99)    # no motion filter: it drops quiet frames (D-41)
 ```
 
-Imports: `from rin import Master, check, core, curate, evaluate, export, human, truth` and `from rin.servants import dinov3, gemma, sam3, yolo`.
+Imports: `from rin import Master, check, core, curate, evaluate, export, human, truth` and `from rin.servants import boxmot, dinov3, gemma, sam3, yolo`.
 
 ## Rules worth knowing
 
@@ -116,7 +116,7 @@ flowchart TB
       CUR["curate/scores.py · dedupe.py · center.py ·<br/>random_frames.py · union.py · difference.py ·<br/>select.py · top.py · with_labels.py · mix.py ·<br/>streams.py (one camera, day, split)"]
     end
     subgraph servants["rin.servants: model steps"]
-      DIN["dinov3/ · gemma/ · sam3/ · yolo/<br/>__init__.py caller · job.py job (own env)"]
+      DIN["boxmot/ · dinov3/ · gemma/ · sam3/ · yolo/<br/>__init__.py caller · job.py job (own env)"]
       FC["frame_cache.py<br/>frames → JPEGs, shared"]
       CHK["checksum.py<br/>checkpoint SHA-256, shared"]
       LAU["launch.py<br/>start a job in its env, shared"]

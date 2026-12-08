@@ -13,11 +13,12 @@ flowchart LR
 ```
 
 - **The boundary (D-60):** Rin says where it is unsure; the robot project owns the motion and decides whether to go. Rin never drives.
-- **Simulation (Gazebo, ROS 2) tests the policy:** where to drive, when to stop and look, whether the loop improves the model, safely and repeatably, with perfect labels free. **Real footage tests the perception:** rendered images aren't real footage, and M5–M6 showed synthetic results only partly carry over (D-54).
+- **Simulation (Gazebo, ROS 2) tests the policy:** where to drive, when to stop and look, whether the loop improves the model, safely and repeatably, with labels free. Not perfect: a simulator boxes objects even where they are hidden, as Smart Spaces did in M5 (D-42), so its labels get the same visibility rule. **Real footage tests the perception:** rendered images aren't real footage, and M5–M6 showed synthetic results only partly carry over (D-54).
 - **The first body:** the user's FYP robot (D-60), in its Gazebo world and later as the personal hardware build.
 
 **Where it breaks:**
 - Collection with no check teaches the teacher's errors (D-49): the judge ladder and a person's spot checks stay in the loop.
+- **Unsure is 2D; going there is 3D.** Rin says where it is unsure in one camera's image (D-60). Turning that into a place to drive to needs the camera's pose and depth, and is the robot project's to work out; the request has to carry enough (camera, time, box) for it to.
 - A model collects what it detects and never what it misses: frames where nothing was found are sampled on purpose, as the quiet frames are in M7 (D-41).
 
 **Trigger:** the FYP's thesis is submitted (31 Mar 2027) and S2's live mode exists.

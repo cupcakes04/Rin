@@ -22,11 +22,11 @@ mindmap
       Dense and counting ❔
       Precise masks ❔
     Identity over time
-      Tracks as the unit of checking ❔ idea
+      Tracks as checking context, not unit 🟡 real, one camera
       Tracker tuned for edge ❔ idea
     Actions
       VLM window labels ❔ idea
-      Action head on DINOv3 ❔ idea
+      Cheapest action student ❔ idea
     Scenes and search
       Frame text search ❌ for small objects
       Scene-level concepts ❔
@@ -37,10 +37,12 @@ mindmap
         Idle footage dropped 🟡 real, one camera
       After the teacher
         Teacher saw it, cameras in turns ✅ syn
+        Teacher saw it, busy real camera ❌ one camera: no edge, more false alarms
         Embedding rankers ❌
       Check
         SAM3 first, a person corrects ✅ real
         Review by group 🟡 syn
+        AI routes, a person decides 🟡 real, one test set
       Round 2, mining disagreements ❔ never run
       Real footage end to end 🟡 LTD thermal, one camera
 ```
@@ -56,7 +58,7 @@ mindmap
 | **A modifier is learned easily.** Hard hat: 25 random frames lift stock's 0.46 to 0.77 AP50; every other person is a free negative | ✅ syn | [m6_hat_curve](m6_hat_curve/README.md) |
 | **A modifier's teacher depends on the modifier.** Hard hat: SAM3 "hard hat" + a placement rule passes (0.88/0.88). Vest: SAM3 + rule 0.79/0.75 and a concept head fail; a VLM is untried | 🟡 syn | [m6_ppe_teacher](m6_ppe_teacher/README.md) |
 | **In thermal, the teacher sees people and stock doesn't**: on LTD's own (unchecked) labels SAM3 scores 0.70–0.84 AP50, stock 0.48–0.68, in every month; both fall from January to August (drift); SAM3's misses are the tiniest, most distant people in summer and fog | 🟡 real, a 300-frame probe | [m7_ltd_probe](m7_ltd_probe/README.md) |
-| **On thermal, students on the teacher's unchecked labels beat stock from 25 frames.** LTD people, 312 checked frames: stock 0.608 AP50 (0.36 at night); students 0.79–0.82 at 25 frames, 0.92 at 500 (0.93 at night), level with SAM3; every paired interval above 0 | 🟡 real, one camera | [m7_students](m7_students/README.md) |
+| **On thermal, students on the teacher's unchecked labels beat stock from 25 frames.** LTD people, 312 checked frames: stock 0.608 AP50 (0.36 at night); students 0.81–0.83 at 25 frames, 0.91 at 500 (0.92 at night, above SAM3's 0.81); every paired interval above 0, seed luck included, under both crowd-edge truths. At SAM3's own box floor (0.1) the 500-frame students are 0.04–0.07 below their teacher | 🟡 real, one camera, new days of a seen scene | [m7_students](m7_students/README.md) |
 | **At 1% rarity the teacher's errors dominate the picks**: its false alarms don't thin out with the concept | 🟡 syn, one concept, rarity made by thinning | [m6_curve 4d](m6_curve/README.md#4d-the-rarity-arm) |
 
 ### The loop: before the teacher (the teacher's cost)
@@ -67,14 +69,14 @@ mindmap
 | **Whole-frame vectors on a fixed camera mostly encode the camera**: two random frames of one camera sit at cosine 0.95 | ✅ real | [m2_filters_dedupe](m2_filters_dedupe/README.md) |
 | **Dedupe at 0.99 removes copies, not a budget**: keeps 80% of M5's pool, 93–99% of busy synthetic scenes, 28–40% of quiet ones | ✅ | [m2_filters_dedupe](m2_filters_dedupe/README.md), [m5_pool](m5_pool/README.md) |
 | **A shortlist from frame vectors fails**: the best kept 64% of SAM3's Transporter frames in val's top 25%, not the 90% needed; a frame's mean vector dilutes a small object | ❌ syn | [m6_shortlist](m6_shortlist/README.md) |
-| **On real footage, a motion cut before the teacher moves its budget onto people.** On 8 LTD days at 1 fps, 0.2 fps plus block motion over 1 s (≥ 0.071) spares 87.7% of frames and keeps 97% of moving appearances. At 98% kept it sends the teacher 30% fewer frames than the rate alone. At the same cost as the rate alone, it keeps 40% more frames with a person and a fifth as many empty ones, and it drops most idle clips whole. Dedupe adds little below 1 fps. It pays on still and brief appearances, which a person's look says are mostly real, small people, and it drops the quiet frames D-41 wants in the pool | 🟡 real, one camera, threshold picked on the frames it was scored on | [m7_cost](m7_cost/README.md) |
+| **On real footage, a motion cut before the teacher moves its budget onto people.** On 8 LTD days at 1 fps, 0.2 fps plus block motion over 1 s (≥ 0.071) spares 87.7% of frames and keeps 97% of moving appearances; 79.3 points of that are the rate alone, and the motion cut spares 41% of what 0.2 fps keeps (37% on step 4's pool, quiet frames added back). At 98% kept it sends the teacher 30% fewer frames than the rate alone. At the same cost as the rate alone, it keeps 40% more frames with a person and a fifth as many empty ones, and it drops most idle clips whole. Dedupe adds little below 1 fps. It pays on still and brief appearances, which a person's look says are mostly real, small people, and it drops the quiet frames D-41 wants in the pool | 🟡 real, one camera, threshold picked on the frames it was scored on | [m7_cost](m7_cost/README.md) |
 
 ### The loop: after the teacher (which frames a person checks and a student trains on)
 
 | Finding | Status | Evidence |
 |---|---|---|
 | **Frames where the teacher saw the concept, cameras in turns, beat random.** Forklift: 100 such frames beat random's 500. Transporter: 100 beat 500. Hard hat: 250 beat 500 by +0.019 [+0.004, +0.037]. Skipping empty frames carries most of it; turns add the rest | ✅ syn, three concepts | [m5_curve](m5_curve/README.md#what-it-shows), [m6_curve](m6_curve/README.md), [m6_hat_curve](m6_hat_curve/README.md) |
-| **On a busy real camera, picking teacher-seen frames gains only at small budgets, and costs false alarms on idle footage.** LTD people (83% of the pool has a person): +0.03 to +0.05 AP50 from 25 to 100 frames, level from 250; at 500 frames, 8.7 judged false alarms per idle hour against random's 0, since it never trains on an empty frame (D-41) | 🟡 real, one camera; idle check on one seed | [m7_students](m7_students/README.md#false-alarms-on-idle-clips-4d) |
+| **On a busy real camera, picking teacher-seen frames gains nothing measurable, and costs false alarms on idle footage.** LTD people (83% of the pool has a person): about +0.02 AP50 up to 100 frames with every interval (clips and seeds resampled) including 0, gone once people under 16 px are left out, random ahead at 250; at 500 frames, 9.6 judged false alarms per idle hour against random's 0.8 (seeds 1.9–19.9), since it never trains on an empty frame (D-41). A first run's larger gain came from turns per day (audit 2026-12-07 §2.3) | 🟡 real, one camera; idle check 3 seeds, one person | [m7_students](m7_students/README.md#false-alarms-on-idle-clips-4d) |
 | **The win is per frame, not per box**: per box the picks lie close to random, so in a person's checking time the saving is smaller than "a fifth of the frames" | ✅ syn | [m5_curve](m5_curve/README.md#what-it-shows) |
 | **Rankers on embeddings lose or tie**: kcenter, k-means, centred vectors (M5), per-box variety in equal shares (M6) | ❌ syn | [m5_curve](m5_curve/README.md), [m6_curve 4c](m6_curve/README.md#4c-varied-objects-per-box) |
 | **Motion as a ranker after the teacher fails**: it ranks whatever moves most, not the concept | ❌ syn | [m5_curve](m5_curve/README.md) |
@@ -88,6 +90,9 @@ mindmap
 | **SAM3's errors on real footage are objects, not people**: bags and coats on the bleachers, on the same spot all window; flags for suspects make a person catch them | ✅ real | [m3_checked_test_set](m3_checked_test_set/README.md) |
 | **The training gate is set per concept at the precision knee**: 0.5 for people and forklifts, 0.3 for the Transporter | ✅ | [m4_training_labels](m4_training_labels/README.md), [m6_stock_teacher](m6_stock_teacher/README.md) |
 | **Rejecting the teacher's boxes by group fixes rarity**: 125 boxes shown removed 99% of SAM3's errors at 1% and won back most of the loss; the free same-spot rule does much of it too | 🟡 syn; never compared with cheaper baselines (audit 2026-12-04 §1.3) | [m6_curve 4e](m6_curve/README.md) |
+| **When checking is cheap, a test set can be made for the question instead of shrunk to what is affordable to check** (the user, 2026-12-08). M7's 312 frames were checked in a page made for that check, with Sonnet's "unsure" pointing the person at doubtful boxes, a blind look at the disputes, and a crowd box for what can't be told apart, and the person trusts the result. Before it, the cost of checking in FiftyOne shaped the test sets: the first check kept 99.4% of SAM3's boxes (D-33), M6's "no tag means no" left 16 of 56 workers tagged both ways ([m6_hat_test](m6_hat_test/README.md)). So the M3–M6 test sets are weaker: wide margins (students against stock) survive that, small ones (+0.02 to +0.05) may not. Starting from the teacher's boxes is kept: it helps the person more than it sways them (the user, 2026-12-08). Drawing blind is no gold standard to measure a lean against, since a blind person misses about a tenth ([m3_pilot](m3_pilot/README.md)), and crowds drawn from scratch are slow; a lean was spot-checked on 5 blind controls only. What remains is box edges: 594 of M7's 737 people are SAM3's boxes kept as they were, so SAM3's mAP50-95 on that test is an upper bound. **Checking the same 30 frames again agrees on clear people (6 differ against 67 agreed) but not on the crowd edge:** 31 people kept inside crowds the first time went into the crowd the second, which lifts every model's AP50 by 0.05–0.13 there, while the comparisons hold ([2e](m7_test_set/README.md#2e--the-recheck-the-same-30-frames-checked-again-m7-close-2026-12-08)) | 🟡 one test set, 30 frames rechecked | [m7_test_set](m7_test_set/README.md), [parked debt](../notes/milestones/README.md#parked-debt) |
+| **For presence, a track is the check's context, not its unit**: on M7's test frames one answer per track would take about half the answers per box, and a track's box can drift onto a second person mid-track, which one yes/no misses. One answer per track pays for a modifier (M6's hard hat: 56 sheets for 616 tiles) | 🟡 real, one camera | [m7_test_set 2b](m7_test_set/README.md#2b--tracks-to-check) |
+| **An AI judge routes a person's attention; its answers are not a filter** (D-55): on M7's disputed boxes, confident answers were right 10 / wrong 5 (Gemini) and 5 / 8 (Sonnet); Sonnet's "unsure" marked crowds 17 times in 19; answers applied into the view were kept by the person, who reversed 25 of 35 seen blind | 🟡 real, 45 boxes | [m7_test_set 2c](m7_test_set/README.md#2c--the-check) |
 | **A check where "no tag" means "no" leaves misses that look like answers**: 16 of 56 workers were tagged both ways; a per-worker recheck fixed it, and the hard hat's verdict moved with it | ✅ | [m6_hat_test](m6_hat_test/README.md) |
 
 ### The student's recipe

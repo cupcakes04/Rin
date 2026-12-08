@@ -1,4 +1,4 @@
-"""M7 step 2c: the person's check of the 312 test frames, per frame, with tracks as context (M7.md, 2c).
+"""M7 step 2c: the person's check of the 312 test frames, per frame, with tracks as context (m7_test_set README, 2c).
 
     uv run python dev/research/m7_test_set/check.py view    # order the frames, build the viewer
                                                             # (--replace rebuilds it: drawn work is lost)

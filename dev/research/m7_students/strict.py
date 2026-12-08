@@ -15,7 +15,7 @@ ids = [im['id'] for im in doc['images']]
 res = {}
 for l in open('workspace/research/m7_students/results.jsonl'):
     r = json.loads(l)
-    if r['imgsz'] == 640: res[(r['selection'], r['n'], r['seed'])] = r['predict']
+    if r['imgsz'] == 640 and r.get('stream') == 'camera': res[(r['selection'], r['n'], r['seed'])] = r['predict']  # the per-camera curve
 models = {'stock@640': ['20261207-021040-yolo.predict-24c0'], 'sam3': ['20261206-081935-sam3.concept-1022']}
 for a in ('random_turns', 'people_turns'):
     for n in (25, 500):

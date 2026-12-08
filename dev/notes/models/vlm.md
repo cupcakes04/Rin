@@ -9,8 +9,8 @@ Status key: ✅ tested here · ⚠️ estimate (not yet tested) · ❌ tested, d
 
 | Model | Weights | Fits? | Video | Notes | Status |
 |---|---|---|---|---|---|
-| Qwen3-VL-4B-Instruct | FP8 | yes | ok | | ✅ |
-| Qwen3-VL-8B-Instruct | FP8 | yes | ~10 s max | KV cache blows up beyond ~10 s at default settings | ✅ |
+| Qwen3-VL-4B-Instruct | FP8 | yes | ok | 8.3 GiB in v1 (weights + activations): leaves room beside SAM3 | ✅ |
+| Qwen3-VL-8B-Instruct | FP8 | alone only | ~10 s max | 13 GiB in v1 (weights + activations), of about 14.7 GiB free under WSL2: not beside SAM3. KV cache blows up beyond ~10 s at default settings | ✅ |
 | Gemma 4 E2B-it | bf16 (~10 GB) | yes | frames | text, image, audio input | ⚠️ |
 | Gemma 4 E4B-it | 8-bit (~8 GB) | yes | frames | bf16 is ~16 GB incl. per-layer embeddings, too tight | ⚠️ |
 | Gemma 4 12B-it | 4-bit (~7 GB) | yes | yes | 8-bit is ~12 GB + KV cache, tight | ⚠️ |
@@ -61,4 +61,4 @@ Full notes: `dev/rin_v1/docs/notes/services/qwen/qwen_install.md`.
 
 ## How Rin uses VLMs
 
-Actions as window classification on actor crops: [../ideas/vlm_window_actions.md](../ideas/vlm_window_actions.md). Structured output (JSON schema) comes from vLLM guided decoding.
+As a judge: of SAM3's boxes on a check (D-55; Sonnet so far, a local VLM when a job pulls the servant, D-51), and of decisions (D-58). As a labeller of actions: window classification ([../ideas/vlm_window_actions.md](../ideas/vlm_window_actions.md)). Structured output (JSON schema) comes from vLLM guided decoding.

@@ -90,7 +90,8 @@ def cache_clips(m: Master, keys: list[tuple[str, int]], seconds: float) -> list[
     out: list[tuple[str, int, Path]] = []
     for media_id in sorted(by_media):
         centres = sorted(by_media[media_id])
-        todo = [c for c in centres if not m.layout.clip_file(media_id, c, seconds).exists()]
+        # An empty file is a clip a crash cut off: encode it again (as cache_frames does).
+        todo = [c for c in centres if not (f := m.layout.clip_file(media_id, c, seconds)).exists() or f.stat().st_size == 0]
         if todo:
             started = time.perf_counter()
             _write_clips(m, media_id, paths[media_id], todo, seconds)

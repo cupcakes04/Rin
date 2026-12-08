@@ -39,7 +39,8 @@ def coco(m: Master, truth: Run, *, classes: list[str], crowd: dict[str, str] | N
     drop = list(drop or [])
     if any(c in classes or c in crowd for c in drop):
         raise ValueError(f"drop must name classes neither in classes nor crowd, got {drop}")
-    if min_height_px is not None and not min_height_px > 0:
+    if min_height_px is not None and (isinstance(min_height_px, bool) or not isinstance(min_height_px, (int, float))
+                                      or not min_height_px > 0):
         raise ValueError(f"min_height_px must be positive, got {min_height_px}")
     if "frame_sets" not in truth.tables or "instances" not in truth.tables:
         raise TypeError(f"truth must be a run with a frame set and boxes; {truth.id} wrote {truth.tables}")

@@ -3,7 +3,7 @@
     uv run python dev/research/m7_cost/cost.py motion      # motion and motion_block over 1 s on the reference (CPU)
     uv run python dev/research/m7_cost/cost.py calibrate   # ByteTrack at 1 fps against 2b's 5 fps tracks, test clips (CPU)
 
-The plan and its pass rule: M7.md, step 3.
+The pass rule: m7_cost README.
 """
 import json
 import statistics

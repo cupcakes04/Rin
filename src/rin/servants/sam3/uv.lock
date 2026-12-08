@@ -697,9 +697,10 @@ requires-dist = [
     { name = "torch", specifier = ">=2.7" },
     { name = "torchvision" },
     { name = "tqdm" },
+    { name = "transformers", marker = "extra == 'streaming'", specifier = "==5.26.0" },
     { name = "typing-extensions" },
 ]
-provides-extras = ["vis", "notebook", "dev"]
+provides-extras = ["vis", "notebook", "dev", "streaming"]
 
 [[package]]
 name = "scipy"

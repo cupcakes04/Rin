@@ -37,8 +37,8 @@ flowchart LR
 | RF-DETR | Student, GPU tier; fallback if YOLO hits a dead end | `rfdetr` package | stock from the package | worked in v1 |
 | Sapiens2 | Person specialist: pose (308 keypoints), body-part segmentation (29 parts), actor features | Native in `transformers` ≥ 5.24 (`AutoModel` / `AutoBackbone` for features, `AutoModelForPoseEstimation` with person boxes, `AutoModelForSemanticSegmentation`); [docs](https://huggingface.co/docs/transformers/main/model_doc/sapiens2), [collection](https://huggingface.co/collections/facebook/sapiens2). No submodule: the 308 keypoint names come from upstream [keypoints308.py](https://github.com/facebookresearch/sapiens2/blob/main/sapiens/pose/configs/_base_/keypoints308.py) | HF cache: `facebook/sapiens2-{pretrain,pose,seg}-1b` (17.8 GB) | downloaded and verified, not run yet |
 | BoxMOT | Tracker for edge, tuning | `vendors/boxmot` | ReID weights as needed (none so far). v1's tuned `botsort_best.yaml` is untrustworthy (tuning scored 0.0, v1 CR-29) | in use (M7): `boxmot.track`, ByteTrack, motion only, CPU; its own environment on Python 3.12, without v1's tuning extras (Ray, Optuna). A new track's first box gets no id in ByteTrack's output (confirmed on the second hit), so `boxmot.track` leaves it null |
-| Qwen3-VL 4B / 8B FP8 | Actions (VLM teacher) | vLLM, own environment | HF | worked in v1 ([vlm.md](vlm.md)) |
-| Gemma 4 | Actions (VLM teacher) | `transformers` or vLLM | HF | untested ([vlm.md](vlm.md)) |
+| Qwen3-VL 4B / 8B FP8 | VLM teacher: judging boxes, decisions, actions (D-55, D-58) | vLLM, own environment | HF | worked in v1 ([vlm.md](vlm.md)) |
+| Gemma 4 | VLM teacher: judging boxes, decisions, actions | `transformers` or vLLM | HF | untested ([vlm.md](vlm.md)) |
 | Mask2Former | Parked (D-06) | — | — | — |
 
 ## Environments
