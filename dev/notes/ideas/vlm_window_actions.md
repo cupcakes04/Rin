@@ -39,7 +39,7 @@ flowchart LR
 
 ## Ground truth
 
-MEVA ships activity annotations (37 types). They can measure the VLM windows themselves before anyone trusts them. They are pulled ([heavy_data](../heavy_data.md)), and the share of time each activity takes per camera is measured ([m5_candidates](../../research/m5_candidates/README.md)).
+JRDB's train sequences (on disk since M8, [heavy_data](../heavy_data.md)) label each tracked person's actions per frame (e.g. walking, standing, holding sth), with occlusion. MEVA ships activity annotations (37 types). They can measure the VLM windows themselves before anyone trusts them. They are pulled ([heavy_data](../heavy_data.md)), and the share of time each activity takes per camera is measured ([m5_candidates](../../research/m5_candidates/README.md)).
 
 ## Open
 
@@ -52,3 +52,4 @@ MEVA ships activity annotations (37 types). They can measure the VLM windows the
 - **Mark the actors with light boxes drawn on the frames** (visual prompting), so the VLM keeps the scene around them. In the user's experience, Qwen3-VL did well at this in v1. (In the flow above, compared against crops.)
 - **Spatial first:** detection finds the actors, then the VLM labels at scene level.
 - **Actions could feed back into spatial:** an action label confirms that a person is there, or flags one the detector missed.
+- **The actors' boxes come from SAM3 or the edge detector** (with its tracker), and **the head may be temporal**, a model over a window of frames like v1's temporal head (2026-12-09). Feeding actions back into spatial is to explore, with no method yet.

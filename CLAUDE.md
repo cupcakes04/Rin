@@ -83,7 +83,7 @@ The root stays at `CLAUDE.md`, `dev/`, `docs/`, `src/`, `vendors/`, `workspace/`
 - **Agent (execution):** turns brainstorms into ideas and decisions; owns the research workbench in `src/rin` (its API and data model, D-56), servants, the store, jobs and environments; plans milestones. Brings large decisions to the user with one recommendation, not a survey.
 
 ## Vendors
-- **The user's own engines** (`sam3_engine`, `gemma_emb_engine`): the user maintains them. When a servant needs something they lack, the agent asks for a **feature request in chat**: what, why, and the call the agent wants to make. The request goes in `dev/notes/state.md` under "Waiting on the user" until it ships. Meanwhile the agent does not patch around it.
+- **The user's own engines** (`sam3_engine`, `gemma_emb_engine`): the user maintains them. When a servant needs something they lack, the agent asks for a **feature request in chat**: what, why, and the call the agent wants to make. The request goes in `dev/notes/state.md` under "Waiting on the user" until it ships. Meanwhile the agent does not patch around it, **and holds the runs whose answer depends on it** (no sweeps exploring a workaround): it asks as soon as the gap is found, and resumes when the engine ships (the user, 2026-12-09).
 - **Upstream repos** (`boxmot`): never modify. Work around them in the servant, and record the workaround in [dev/notes/models/README.md](dev/notes/models/README.md).
 
 ## Using rin_v1

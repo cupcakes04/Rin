@@ -10,7 +10,7 @@ flowchart LR
     S --> DM["Data and store<br/>D-08 … D-14 D-24 … D-26 D-29 D-58"]
     DM --> T["Truth: test sets<br/>D-13 D-27 D-30 D-32 … D-34 D-42 D-55"]
     T --> L["The loop's method<br/>D-17 D-28 D-31 D-36 … D-41 D-44 D-47"]
-    L --> M["Milestone scope<br/>D-46 D-52 D-53 D-57"]
+    L --> M["Milestone scope<br/>D-46 D-52 D-53 D-57 D-62"]
     P["Process<br/>D-19 D-20 D-21 D-35 D-61"]
 ```
 
@@ -176,6 +176,8 @@ flowchart LR
 - **Round 2 of the loop** (D-53's old M8) is [parked](milestones/README.md#parked-debt).
 
 *Why:* the user's recurring worry that Rin deepens one pillar while the product is general. A list checked at every milestone makes drift visible on paper instead of a feeling. Distillation stays central: S2's hand-off and S6's tracker are distillation's next uses (the user, 2026-12-06).
+
+**D-62 · M8 is S2's hand-off on a known class (person), offline, on JRDB's train split.** JRDB is a robot's own cameras (Stanford's JackRabbot) moving among people indoors and outdoors, 27 sequences, with every person's 2D track labelled, so identity is scored against existing truth instead of a person's check. The user holds Monash's permission to use it (emails, 2026-12-09); the copy is theirs ([heavy_data](heavy_data.md#jrdb-m8)). *Why:* no robot yet, and waiting for the FYP's (after 31 Mar 2027) stalls S2 by months; LTD's people are too small to check identity on ([m7_test_set 2b](../research/m7_test_set/README.md#2b--tracks-to-check)); MEVA's cameras don't move. *Cost:* not the user's own footage: their phone clips at robot height, or the robot's camera once built, re-run the measurement later. The user's choice, 2026-12-09.
 
 **Closed scope** (kept so citations resolve; the content lives in the write-ups):
 - **D-43:** M5's test scenes, 2025 Warehouse_015 and 2026 Warehouse_020 (W022 unused). See [m5_datasets](../research/m5_datasets/README.md#splitting-it-scenes-and-warehouses).

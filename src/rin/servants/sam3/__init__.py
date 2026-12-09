@@ -129,3 +129,5 @@ def concept(
         (w.tmp_dir / "job.json").unlink()  # its content is now the instances table
     return m.run(w.run_id)
 
+
+from rin.servants.sam3.stream import stream  # noqa: E402  (sam3.stream beside sam3.concept)

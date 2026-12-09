@@ -6,7 +6,7 @@ name = "rin-sam3-job"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "sam3_engine",            # the user's engine, from vendors/ (editable: its code, not a copy)
+    "sam3_engine[streaming]", # the user's engine, from vendors/ (editable: its code, not a copy); streaming pins transformers
     "torch==2.14.1",          # the CUDA 13.0 build, from the index below (same as the DINOv3 job)
     "torchvision==0.29.1",
     "numpy>=1.26,<2",

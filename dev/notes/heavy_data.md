@@ -52,6 +52,16 @@ Downloaded in the browser from [Kaggle](https://www.kaggle.com/datasets/ivanniko
 - `Data_Subset_Autoencoders_Anomaly_Detectors/` (1 GB): frames extracted from the same videos for the paper's autoencoders. Not used.
 - **Licence:** CC BY 4.0. Cite [Seasons in Drift, NeurIPS 2021](https://datasets-benchmarks-proceedings.neurips.cc/paper/2021/hash/c45147dee729311ef5b5c3003946c48f-Abstract-round2.html).
 
+## JRDB (M8)
+
+JRDB's train split "with activity" (the 2022 release), the user's own download, moved from `D:\Downloads` into `workspace/media/jrdb/train_dataset_with_activity/` on 2026-12-09 (40 GB, 226,098 files).
+
+- **What:** Stanford's JackRabbot robot driving or standing among people, indoors and outdoors on campus, early 2019: 27 sequences of about 1,726 frames (about 2 minutes at JRDB's stated 15 fps, not yet measured here).
+- **Images:** `images/image_{0,2,4,6,8}/<sequence>/NNNNNN.jpg`, five cameras at 752×480 around the robot; `images/image_stitched/`, a 3760×480 panorama (its centre faces forward); camera intrinsics in `calibration/cameras.yaml`.
+- **Labels:** `labels/labels_2d/<sequence>_image<n>.json`, per camera, and `labels_2d_stitched/`. Each person's box per frame carries an id (`pedestrian:<n>`), occlusion level, truncation and `no_eval`, plus per-person actions, social groups and social activity. Also: head boxes, COCO pose, panoptic, and 3D. `detections/` holds a baseline detector's output.
+- **Not used:** `pointclouds/` (12 GB, the two Velodynes) and the 3D labels: 3D is out of scope ([direction §4](direction.md#4-scope-and-order)).
+- **Licence:** used under Monash's permission to the user (emails, 2026-12-09), not an open licence: nothing from it is published. Cite [JRDB, TPAMI 2021](https://arxiv.org/abs/1910.11792).
+
 ## Samples
 
 `workspace/media/samples/`: small media for quick checks and demos (smoke tests of a servant, not experiments).

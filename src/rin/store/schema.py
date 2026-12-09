@@ -64,6 +64,14 @@ TABLES: dict[str, pa.Schema] = {
         ]))),
         pa.field("track_id", pa.int64()),                       # same object across frames
     ]),
+    "decisions": pa.schema([                                    # a fixed-answer question about a box or frame (D-58)
+        pa.field("media_id", pa.string(), nullable=False),
+        pa.field("frame_idx", pa.int64(), nullable=False),
+        pa.field("instance_idx", pa.int64()),                   # this run's box; null: about the whole frame
+        pa.field("question", pa.string(), nullable=False),      # e.g. occlusion, hard_hat
+        pa.field("answer", pa.string(), nullable=False),        # one of the question's answers
+        pa.field("p", pa.float64(), nullable=False),            # its probability; 1.0 for a person or a dataset
+    ]),
     "artifacts": pa.schema([                                    # files a run made (exports, weights)
         pa.field("name", pa.string(), nullable=False),          # e.g. data_yaml, best
         pa.field("path", pa.string(), nullable=False),          # relative to the run's folder
@@ -128,12 +136,17 @@ def conform(name: str, table: pa.Table) -> pa.Table:
             raise ValueError(f"Table {name!r}: column {column!r} has NaN or infinite values")
     if name == "instances":
         _check_boxes(table)
+    if name == "decisions" and len(table):
+        p_values = table.column("p").to_numpy()
+        if (~((p_values >= 0) & (p_values <= 1))).any():
+            raise ValueError("Table 'decisions': p outside [0, 1]")
     return table
 
 
 # Float columns that must hold real numbers: NaN passes every < and > comparison, so range
 # checks alone let it through.
-FINITE = {"frames": ("pts",), "frame_scores": ("value",), "instances": ("score",), "metrics": ("value",)}
+FINITE = {"frames": ("pts",), "frame_scores": ("value",), "instances": ("score",), "decisions": ("p",),
+          "metrics": ("value",)}
 
 
 def _check_boxes(table: pa.Table) -> None:

@@ -61,6 +61,11 @@ class Run:
         """The boxes (and masks) this run found or drew, in [0, 1] coordinates."""
         return self.table("instances")
 
+    def decisions(self) -> duckdb.DuckDBPyRelation:
+        """The run's answers to fixed-answer questions about its boxes or frames (D-58), one row per
+        answer with its probability."""
+        return self.table("decisions")
+
     def vectors(self) -> Float[np.ndarray, "rows dim"]:
         """The run's embeddings.npy, read lazily from disk. Row r belongs to the `embeddings`
         row whose `row` is r."""

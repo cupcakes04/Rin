@@ -35,7 +35,7 @@ flowchart LR
 | **Spatial** | what is where on a frame: boxes, masks, keypoints | `instances` | Built and used (M1–M7) |
 | **Identity over time** | the same object across frames | `track_id` on `instances` | Written by `boxmot.track` (M7); used as context for checking |
 | **Actions** | what someone does over a span of time | a `span` judgment target (design) | Not built |
-| **Decisions** | a question with a fixed answer list about an instance, frame or span ("hard hat: yes / no / can't tell"), with a probability per answer (D-58) | M6's hard-hat check, as `human.*` runs | Not a table yet: built when a scenario pulls it |
+| **Decisions** | a question with a fixed answer list about an instance, frame or span ("hard hat: yes / no / can't tell"), with a probability per answer (D-58) | `decisions`: one row per answer given (`question`, `answer`, `p`) on a box of the run (`instance_idx`) or a whole frame (null); a person or a dataset answers with p = 1 | First written by `truth.jrdb` (M8): each box's occlusion and flags. Spans wait for actions (S4) |
 | **Scenes** | what a whole frame or clip is | `frame_scores`, whole-frame `embeddings` | Cheap scores and embeddings only |
 | **The loop itself** | which frames to label, and proof the choice helped | `frame_sets` with `rank`, `metrics` | Built (M4–M6) |
 

@@ -2,13 +2,13 @@
 
 > The handoff between sessions. The agent rewrites this file at the end of every session ([CLAUDE.md, "How we iterate"](../../CLAUDE.md#how-we-iterate)). Current truth only.
 
-**Updated:** 2026-12-08 (M7 closed after its audit's fixes; M8 is chosen next session)
+**Updated:** 2026-12-09 (M8 steps 1 and 2a–2d done, the pilot rerun with the engine's memory setting; stopped for the step-2 audit)
 
 ## Phase
 
 ```mermaid
 flowchart LR
-    E["M1–M4<br/>core, test set,<br/>first curve ✅"] --> I["M5–M6<br/>new concepts,<br/>synthetic ✅"] --> D["Direction talk +<br/>consolidation ✅"] --> K["M7<br/>real footage:<br/>LTD thermal ✅"] --> L["M8<br/>chosen by scenario"]
+    E["M1–M4<br/>core, test set,<br/>first curve ✅"] --> I["M5–M6<br/>new concepts,<br/>synthetic ✅"] --> D["Direction talk +<br/>consolidation ✅"] --> K["M7<br/>real footage:<br/>LTD thermal ✅"] --> L["M8<br/>S2 hand-off<br/>on JRDB"]
     style L fill:#fde68a,color:#000
 ```
 
@@ -22,13 +22,13 @@ flowchart LR
 - **No code guard (D-61):** the hard rules are the agent's to keep; only the compaction hook stays (`dev/scripts/agent_hooks.py`). From M8, the plan marks the in-milestone audit step.
 
 ## Next
-1. **Choose M8, first thing next session.** Settle the scenario list with the user ([direction](direction.md#what-the-product-should-do-the-scenarios), S1–S7; the user owns it, D-56), then pick M8 from it (D-57) and plan it, the in-milestone audit step marked (D-61). Read the parked-debt triggers first ([milestones/README.md](milestones/README.md#parked-debt)). The candidates:
-   - **S2, point and track live, hand-off to the edge** (Rin's on-the-spot mode, D-59; leaning after the [2026-12-07 brainstorm](brainstorms/processed_2026-12-07.md)). Its row in direction.md lists what is missing; the cheapest start is the hand-off on a known class, offline on recorded clips. `sam3_engine`'s streaming sessions shipped (`336ea47`, submodule updated 2026-12-08); to use them, the SAM3 environment needs the engine's `streaming` extra (pins `transformers==5.26.0`) and SAM 3's Hugging Face files from facebook/sam3 in a directory of their own (not downloaded yet: only `sam3.pt`, `sam3.1_multiplex.pt` and the BPE vocab are in `workspace/checkpoints/sam3/`).
-   - **The judge ladder for training labels** (S3 with S1, [review_by_exception](ideas/review_by_exception.md#the-training-pool-a-judge-ladder-taught-by-the-checked-set-the-user-2026-12-07)): needs a calibration set off the test days, and LTD leaves it little headroom (0.91 AP50 from raw labels), so it would want a concept where raw labels hurt.
+1. **M8 is stopped at the step-2 audit (D-61).** Steps 1 and 2a–2d are done, including the dev pilot rerun with the engine's memory setting ([m8_jrdb](../research/m8_jrdb/README.md), [m8_sam3](../research/m8_sam3/README.md)). The user runs the outside audit ([dev/audit.md](../audit.md)); the agent triages it, then runs 2e (every 5th frame with `recent`/1 on test's 609 targets, plus every frame with `present`/3 on 100, about 2.3 GPU hours).
+2. Then step 3, the edge pair ([M8.md](milestones/M8.md#step-3-the-edge-pair-takes-over)).
 
 ## Waiting on the user
-- **Commit:** since `ff6a0e2`: M7's audit and triage (`dev/audits/2026-12-07.md` new); the code fixes (`src/rin/check/`, `src/rin/curate/` scores, select and streams, `src/rin/export/coco.py`, `src/rin/human/suspects.py`, `src/rin/servants/` boxmot, dinov3 and `frame_cache.py`, `src/rin/store/writer.py`) and their tests (`dev/tests/`: agent_hooks, boxmot, check, coco, curate, dinov3, select); `dev/scripts/backup_human_runs.sh`, `dev/scripts/superseded_runs.py`; step 4 re-run and write-up (`dev/research/m7_students/`: README, `curve.png`, the scripts); the recheck (`dev/research/m7_test_set/recheck.py` new) and the test-set, cost and probe write-ups, with small docstring fixes in `m7_test_set/` and `m7_cost/` scripts; `dev/research/README.md`; docs (`docs/core.md`, `docs/install.md`); notes (decisions D-16, D-55, D-58; direction; the ideas; models; rin_v1; `brainstorms/processed_2026-12-06.md`; milestones README; state); **`dev/notes/milestones/M7.md` deleted** (folded into the write-ups at the close); the `vendors/sam3_engine` submodule at `336ea47` (was `bb14ef1`), with `src/rin/servants/sam3/uv.lock` relocked (engine metadata only, no package moved).
-- **The scenario list and M8** (above).
+- **The audit's triage (2026-12-09), the user's calls in chat:** the report is in ([2026-12-09](../audits/2026-12-09.md)); the agent verified it and proposed a triage in chat. The Triage section is appended once the user decides. 2e is held.
+- **Feature request, `sam3_engine` (holds step 2e):** `StreamingTrackSession` masks skip the hole filling and sprinkle removal that `Sam3VideoModel` applies (`cv_utils_kernel`, `fill_hole_area=16`): `_run_tracker` takes `post_process_masks` output as is, so `mask_box_xyxy_px` stretches over stray specks. Measured by the audit on the pilot runs: about 7% of boxes from split masks, up to 600×457 px on a 752×480 frame; 16–19% carry specks under 16 px. Wanted: the same clean-up on tracker masks before the box is taken (removing small pieces, not keeping only the largest piece, which cuts a person split by a pole). The call Rin would make stays `session.process_frame(frame=...)` → `result.object(id).mask` / `.mask_box_xyxy_px`, cleaned (a setting on `open_streaming_track_session` is fine).
+- **Commit:** this session's work (below), plus the code: `src/rin/truth/jrdb.py` (new), the `decisions` table (`src/rin/store/schema.py`, `src/rin/run.py`), `src/rin/servants/sam3/` (`stream.py`, `stream_job.py` new; `__init__.py`, `pyproject.toml` with the `streaming` extra, `uv.lock`), `src/rin/servants/launch.py` (a job script name); the `vendors/sam3_engine` submodule at `28a9208` (was `336ea47`); tests `dev/tests/test_truth_jrdb.py`, `dev/tests/test_sam3_stream.py`; `dev/scripts/encode_jrdb.sh`; `dev/research/m8_jrdb/`, `dev/research/m8_sam3/` (new); `docs/core.md`, `dev/notes/data_model.md`. Notes: the scenario list adopted as the user's, their S3–S5 edits folded into direction, [review_by_exception](ideas/review_by_exception.md) and [vlm_window_actions](ideas/vlm_window_actions.md); D-62; [M8.md](milestones/M8.md) new; milestones README; heavy_data (JRDB); state.
 
 ## Repo facts a new session needs
 - Gitignored: `dev/rin_v1/`, `workspace/`, `.venv/`.

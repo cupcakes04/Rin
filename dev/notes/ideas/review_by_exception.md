@@ -129,8 +129,8 @@ That is the first job that pulls a VLM servant (D-51).
 ## Masks and panoptic: where the person stays (the user, 2026-12-06)
 
 For masks, refining SAM3 with clicks is where a person's eye matters most, unlike box presence.
-- **An agent could do the clicking:** a VLM (Gemma 4 locally) proposes and judges the clicks in an agentic loop.
-- **The person** then decides only what the VLM routes to them: D-55's method applied to clicks instead of boxes.
+- **A person clicks first** (the user, 2026-12-09: the realistic start): SAM3 turns each click into a mask, and the person's clicks and corrections are stored, so they become the measuring stick for an agent later.
+- **Then an agent could do the clicking:** a VLM (Gemma 4 locally) proposes and judges the clicks in an agentic loop, scored against the person's clicks; the person then decides only what the VLM routes to them (D-55's method applied to clicks instead of boxes).
 - **Untested:** whether a VLM's click judgments are good enough for that is unmeasured.
 
 ## First trial: an AI pre-check of M7's test frames (2026-12-06)
