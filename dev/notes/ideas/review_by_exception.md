@@ -25,7 +25,7 @@ flowchart LR
 
 ## A cheap AI reviewer in the gap (the user's thought)
 
-Between "trusted" and "a person checks" there may be a middle lane: a small vision-language model that runs at the edge (about 8B, e.g. Gemma 4) looks at the frames or boxes the rule doesn't trust and answers narrow questions, e.g. "is this crop a person?" for each uncertain box, or "is anyone in this frame not boxed?". It would clear the obvious cases (a coat on a bench, a duplicate box) and leave the person only what it can't settle. Same rule as everywhere: its answers are measured against checked frames before they're trusted, and its cost per frame against a person's seconds per box (the pilot: about 7 s per box drawn from scratch). The VLM work for actions ([vlm_window_actions.md](vlm_window_actions.md)) already runs such models locally. Large models behind an API (Gemini, Claude) are not the target; they set the ceiling: if a large model can't judge a box, an 8B model won't.
+Between "trusted" and "a person checks" there may be a middle lane: a small vision-language model that runs at the edge (about 8B, e.g. Gemma 4) looks at the frames or boxes the rule doesn't trust and answers narrow questions, e.g. "is this crop a person?" for each uncertain box, or "is anyone in this frame not boxed?". It would clear the obvious cases (a coat on a bench, a duplicate box) and leave the person only what it can't settle. Same rule as everywhere: its answers are measured against checked frames before they're trusted, and its cost per frame against a person's seconds per box (the pilot: about 7 s per box drawn from scratch). The VLM work for actions ([vlm_window_actions.md](vlm_window_actions.md)) already runs such models locally. Large models behind an API (Gemini, Claude) set the ceiling: if a large model can't judge a box, an 8B model won't. They are also usable wherever footage may leave the machine, as the user leans to for on-the-spot use (D-59), at a cost per frame and a network.
 
 ## One level up: per task, not per frame (the user, 2026-11-27)
 
@@ -51,7 +51,7 @@ Optimistic: the flag thresholds were picked on these same frames. The next check
 ## Where it may not apply
 
 - **The test set:** every test frame is checked (D-13, D-30). Letting the teacher decide which test frames skip the check measures agreement with the teacher.
-- **Training labels in the holy grail** are the teacher's, unchecked (usage C2); this idea would add checking there, not remove it. It pays when unchecked labels turn out to hurt the student (M5 shows whether they do).
+- **Training labels in the holy grail** are the teacher's, unchecked (D-39); this idea would add checking there, not remove it. It pays when unchecked labels turn out to hurt the student (M5 shows whether they do).
 
 ## When to pick it up
 
@@ -124,7 +124,7 @@ flowchart LR
 
 That is the first job that pulls a VLM servant (D-51).
 
-**When to pick it up:** not inside M7. M7's question is whether round-1 students from raw labels beat stock, and this test needs those students as its baseline. The servant is new infrastructure, and M7 closes with its audit first. It is a natural M8 (S3 with S1 on the same footage, the measuring stick built), against S2; the user picks M8 from the scenario list (D-57).
+**When to pick it up:** not inside M7. M7's question is whether round-1 students from raw labels beat stock, and this test needs those students as its baseline. The servant is new infrastructure, and M7 closes with its audit first. M8 went to S2 (D-62); this is a candidate inside M9, the loop on real footage (D-63), with S1 on the same footage and the measuring stick built.
 
 ## Masks and panoptic: where the person stays (the user, 2026-12-06)
 

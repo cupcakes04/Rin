@@ -9,7 +9,7 @@ Status key: ✅ tested here · ⚠️ estimate (not yet tested) · ❌ tested, d
 
 | Model | Weights | Fits? | Video | Notes | Status |
 |---|---|---|---|---|---|
-| Qwen3-VL-4B-Instruct | FP8 | yes | ok | 8.3 GiB in v1 (weights + activations): leaves room beside SAM3 | ✅ |
+| Qwen3-VL-4B-Instruct | FP8 | alone; beside SAM3 untested | ok | 8.3 GiB in v1 (weights + activations), before its KV cache. Beside `sam3.stream`'s tracker (2.1 GiB peak holding one person, M8; 3.9 GiB while its image model makes a starting mask) it should fit in the ~14.7 GiB free under WSL2, with its KV cache and a second process's CUDA context to measure | ✅ |
 | Qwen3-VL-8B-Instruct | FP8 | alone only | ~10 s max | 13 GiB in v1 (weights + activations), of about 14.7 GiB free under WSL2: not beside SAM3. KV cache blows up beyond ~10 s at default settings | ✅ |
 | Gemma 4 E2B-it | bf16 (~10 GB) | yes | frames | text, image, audio input | ⚠️ |
 | Gemma 4 E4B-it | 8-bit (~8 GB) | yes | frames | bf16 is ~16 GB incl. per-layer embeddings, too tight | ⚠️ |
@@ -23,7 +23,7 @@ Estimates are weights only (params × bytes per param). KV cache and vision/audi
 
 Context use for video ≈ frames × tokens per frame.
 
-- **Gemma 4:** visual token budget per image/frame is one of 70, 140, 280, 560, 1120. Video is capped at 60 s at 1 fps; audio at 30 s.
+- **Gemma 4:** visual token budget per image/frame is one of 70, 140, 280, 560, 1120. Video (12B only, the table below) is capped at 60 s at 1 fps; audio at 30 s.
   - 60 frames × 280 ≈ 17k tokens; 60 frames × 70 ≈ 4k tokens.
 - **Qwen3-VL:** the equivalents are `fps` and the min/max pixel limits in the processor.
 

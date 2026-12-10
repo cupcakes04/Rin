@@ -45,7 +45,7 @@ flowchart TB
 | 7 Check | A person accepts or rejects frames and records | The test set is checked in full, an AI routing the person's attention (D-55); training frames so far go unchecked |
 | 8 Train | YOLO on the exported set (native format, D-12) | RF-DETR if YOLO hits a dead end |
 | 9 Evaluate | AP on the fixed test set | §5 |
-| 10 Mine | Frames where the student is unsure or disagrees with SAM3 feed the next round | Makes it a loop, not a one-off ([parked](../milestones/README.md#parked-debt), D-57). Its risk: where student and teacher share an error, mining never sees it, and a disagreement trained on without a check can teach the teacher's error again |
+| 10 Mine | Frames where the student is unsure or disagrees with SAM3 feed the next round | Makes it a loop, not a one-off: never run yet, it is M9 (D-63). Its risk: where student and teacher share an error, mining never sees it, and a disagreement trained on without a check can teach the teacher's error again |
 
 ## 3. Selection methods to compare
 

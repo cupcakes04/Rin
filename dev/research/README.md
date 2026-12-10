@@ -20,10 +20,13 @@ mindmap
       COCO class, stock already good ✅ real, no gain
       COCO class, odd domain: thermal 🟡 real, one camera
       Dense and counting ❔
+      Augmented or refined concept ❔ the user's, 2026-12-05
       Precise masks ❔
     Identity over time
       Tracks as checking context, not unit 🟡 real, one camera
-      Tracker tuned for edge ❔ idea
+      Tracker tuned for edge 🟡 real, one grid on JRDB
+      SAM3 holds a pointed person 🟡 real, JRDB
+      Hand-off of a pointed person to the edge 🟡 real, JRDB: between pass and fail
     Actions
       VLM window labels ❔ idea
       Cheapest action student ❔ idea
@@ -38,12 +41,13 @@ mindmap
       After the teacher
         Teacher saw it, cameras in turns ✅ syn
         Teacher saw it, busy real camera ❌ one camera: no edge, more false alarms
+        Selection from the action side ❔ the user's, 2026-12-05
         Embedding rankers ❌
       Check
         SAM3 first, a person corrects ✅ real
         Review by group 🟡 syn
         AI routes, a person decides 🟡 real, one test set
-      Round 2, mining disagreements ❔ never run
+      Round 2, mining disagreements ❔ never run, M9
       Real footage end to end 🟡 LTD thermal, one camera
 ```
 
@@ -92,6 +96,8 @@ mindmap
 | **Rejecting the teacher's boxes by group fixes rarity**: 125 boxes shown removed 99% of SAM3's errors at 1% and won back most of the loss; the free same-spot rule does much of it too | 🟡 syn; never compared with cheaper baselines (audit 2026-12-04 §1.3) | [m6_curve 4e](m6_curve/README.md) |
 | **When checking is cheap, a test set can be made for the question instead of shrunk to what is affordable to check** (the user, 2026-12-08). M7's 312 frames were checked in a page made for that check, with Sonnet's "unsure" pointing the person at doubtful boxes, a blind look at the disputes, and a crowd box for what can't be told apart, and the person trusts the result. Before it, the cost of checking in FiftyOne shaped the test sets: the first check kept 99.4% of SAM3's boxes (D-33), M6's "no tag means no" left 16 of 56 workers tagged both ways ([m6_hat_test](m6_hat_test/README.md)). So the M3–M6 test sets are weaker: wide margins (students against stock) survive that, small ones (+0.02 to +0.05) may not. Starting from the teacher's boxes is kept: it helps the person more than it sways them (the user, 2026-12-08). Drawing blind is no gold standard to measure a lean against, since a blind person misses about a tenth ([m3_pilot](m3_pilot/README.md)), and crowds drawn from scratch are slow; a lean was spot-checked on 5 blind controls only. What remains is box edges: 594 of M7's 737 people are SAM3's boxes kept as they were, so SAM3's mAP50-95 on that test is an upper bound. **Checking the same 30 frames again agrees on clear people (6 differ against 67 agreed) but not on the crowd edge:** 31 people kept inside crowds the first time went into the crowd the second, which lifts every model's AP50 by 0.05–0.13 there, while the comparisons hold ([2e](m7_test_set/README.md#2e--the-recheck-the-same-30-frames-checked-again-m7-close-2026-12-08)) | 🟡 one test set, 30 frames rechecked | [m7_test_set](m7_test_set/README.md), [parked debt](../notes/milestones/README.md#parked-debt) |
 | **For presence, a track is the check's context, not its unit**: on M7's test frames one answer per track would take about half the answers per box, and a track's box can drift onto a second person mid-track, which one yes/no misses. One answer per track pays for a modifier (M6's hard hat: 56 sheets for 616 tiles) | 🟡 real, one camera | [m7_test_set 2b](m7_test_set/README.md#2b--tracks-to-check) |
+| **SAM3 holds a pointed person on a moving robot's cameras, at a look every 3rd frame, and its looks stay right when sparse.** JRDB test, 532 targets: on target 0.879 per target (picked on dev), on another person 2.7% of visible frames, on a bystander 1.8% of the frames the target is out of view. On the frames it looks at, 0.91 from every 3rd to every 15th frame; what decays between looks is the held box. It sometimes finds the target again on its own (the pointed frame stays in its memory): 27 of 84 lost ≥ 1 s come back | 🟡 real, one dataset (JRDB), one GPU | [m8_sam3](m8_sam3/README.md) |
+| **A cheap edge pair re-anchored by SAM3 nearly holds the person, but slides onto bystanders while they hide.** yolo26s + ByteTrack (`track_thresh` tuned to 0.3 on dev), SAM3 every 0.5 s: −0.025 on target against SAM3 alone at the live rate; at 1 s, 0.826 against SAM3's held box 0.530. But on a bystander while the target is out of view 0.09 against 0.018. The limit was the tracker (stock threshold drops partly hidden people), not the detector (0.95 of visible frames boxed). Followers by position or OSNet appearance make the bystander slide worse: the edge has no signal for "the target is hidden" | 🟡 real, JRDB, between the agreed pass and fail | [m8_edge](m8_edge/README.md) |
 | **An AI judge routes a person's attention; its answers are not a filter** (D-55): on M7's disputed boxes, confident answers were right 10 / wrong 5 (Gemini) and 5 / 8 (Sonnet); Sonnet's "unsure" marked crowds 17 times in 19; answers applied into the view were kept by the person, who reversed 25 of 35 seen blind | 🟡 real, 45 boxes | [m7_test_set 2c](m7_test_set/README.md#2c--the-check) |
 | **A check where "no tag" means "no" leaves misses that look like answers**: 16 of 56 workers were tagged both ways; a per-worker recheck fixed it, and the hard hat's verdict moved with it | ✅ | [m6_hat_test](m6_hat_test/README.md) |
 

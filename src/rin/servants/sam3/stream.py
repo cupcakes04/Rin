@@ -10,6 +10,7 @@ engine's StreamingTrackSession (Transformers' port of SAM 3):
 from __future__ import annotations
 
 import json
+import re
 import statistics
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ import pyarrow as pa
 
 from rin.master import Master
 from rin.run import Run
+from rin.servants.checksum import file_sha256
 from rin.servants.frame_cache import cache_frames
 from rin.servants.launch import run_job
 from rin.store import vendor_commit
@@ -37,6 +39,7 @@ def stream(
     image_checkpoint: str | Path,
     memory_frame_selection: str,
     memory_stride_frames: int,
+    clean_masks: bool,
     every_nth: int = 1,
     masks: bool = True,
 ) -> Run:
@@ -49,26 +52,40 @@ def stream(
                       `box` (x0, y0, x1, y1) in [0, 1] on the point frame: what a person points with.
                       Each target gets its own session, so targets never interfere.
     model_dir:        SAM 3 in Hugging Face format (the engine's streaming model), inside the
-                      workspace, with a REVISION file naming its facebook/sam3 commit.
-    image_checkpoint: sam3.pt, for the point (ImageSession turns the box into a mask).
+                      workspace, with a REVISION file naming its facebook/sam3 commit, and its
+                      model.safetensors a link into the Hugging Face cache (which names the file by its
+                      SHA-256, recorded as the run's checkpoint hash).
+    image_checkpoint: sam3.pt inside the workspace, for the point (ImageSession turns the box into a
+                      mask); its path is in config and its SHA-256 in the run's code versions.
     memory_frame_selection: which tracked frames fill the tracker's 6 memory slots (the engine's
                       `StreamingTrackSession`): "recent", the last frames processed (Transformers'
                       tracker; a person hidden for 6 processed frames is often not found again, M8), or
                       "present", the latest frames where the object was seen (Meta SAM 3's default).
     memory_stride_frames: remember only every r-th processed frame (1: every one).
+    clean_masks:      SAM 3's own clean-up of the masks returned (holes filled, stray specks removed,
+                      as `Sam3VideoModel` does; the engine's `clean_masks`). Without it, a speck far from
+                      the person stretches the box (about 7% of masks on JRDB, M8). Output only: the
+                      tracker's memory is the same either way.
     every_nth:        1 feeds every frame; n feeds every n-th frame from the point, the frames a live
                       feed would leave between them dropped.
     masks:            store each box's mask as COCO RLE.
 
     The run writes frame_sets (the frames fed, unranked), instances (the box around SAM3's mask on
     each frame fed where the mask isn't empty; `track_id` = the target, `score` = the tracker's), and
-    metrics (seconds per frame in the session: median and 90th percentile; peak VRAM; frames fed;
-    frames without a mask). A fed frame with no box is a frame where SAM3 lost the target; the
+    metrics (seconds per frame in the session: median and 90th percentile; peak VRAM over the job and
+    while tracking alone, after the image model is unloaded; frames fed; frames without a mask). A fed frame with no box is a frame where SAM3 lost the target; the
     targets and `every_nth` are in config, so the frames fed per target can be rebuilt.
     """
     model_dir, image_checkpoint = Path(model_dir).resolve(), Path(image_checkpoint).resolve()
     if not (model_dir / "REVISION").is_file():
         raise FileNotFoundError(f"{model_dir} has no REVISION file naming its facebook/sam3 commit")
+    weights = model_dir / "model.safetensors"
+    if not weights.is_file():
+        raise FileNotFoundError(f"{model_dir} has no model.safetensors")
+    sha = weights.resolve().name  # the Hugging Face cache names each file by its SHA-256
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise ValueError(f"{weights} must link into the Hugging Face cache (a file named by its SHA-256), "
+                         f"but it resolves to {sha!r}")
     if not image_checkpoint.is_file():
         raise FileNotFoundError(f"No SAM3 checkpoint at {image_checkpoint}")
     if not isinstance(every_nth, int) or isinstance(every_nth, bool) or every_nth < 1:
@@ -79,6 +96,8 @@ def stream(
         raise ValueError(f"memory_frame_selection must be 'recent' or 'present', got {memory_frame_selection!r}")
     if not isinstance(memory_stride_frames, int) or isinstance(memory_stride_frames, bool) or memory_stride_frames < 1:
         raise ValueError(f"memory_stride_frames must be a positive integer, got {memory_stride_frames!r}")
+    if not isinstance(clean_masks, bool):
+        raise ValueError(f"clean_masks must be True or False, got {clean_masks!r}")
     if "frame_sets" not in frames.tables:
         raise TypeError(f"sam3.stream needs a frame set; {frames.id} wrote {frames.tables}")
     if not targets:
@@ -93,7 +112,8 @@ def stream(
     for t in targets:
         if set(t) != TARGET_KEYS:
             raise ValueError(f"a target needs exactly {sorted(TARGET_KEYS)}, got {sorted(t)}")
-        if not isinstance(t["target"], int) or not isinstance(t["class"], str) or not t["class"]:
+        if (not isinstance(t["target"], int) or isinstance(t["target"], bool) or not isinstance(t["class"], str)
+                or not t["class"]):
             raise ValueError(f"target {t['target']!r}: `target` must be an int and `class` a name")
         x0, y0, x1, y1 = t["box"]
         if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
@@ -108,19 +128,18 @@ def stream(
         fed.append(idx)
 
     config = {"every_nth": every_nth, "memory_frame_selection": memory_frame_selection,
-              "memory_stride_frames": memory_stride_frames, "masks": masks, "targets": targets}
+              "memory_stride_frames": memory_stride_frames, "clean_masks": clean_masks, "masks": masks,
+              "image_checkpoint": m.layout.relative_media_path(image_checkpoint), "targets": targets}
     revision = (model_dir / "REVISION").read_text().strip()
     with m.writer(step="sam3.stream", config=config, inputs=[frames.id], model="sam3-streaming",
                   checkpoint=m.layout.relative_media_path(model_dir)) as w:
-        # The Hugging Face cache names each file by its SHA-256: model.safetensors links to it.
-        sha = (model_dir / "model.safetensors").resolve().name
         w.add_provenance(facebook_sam3_revision=revision, checkpoint_sha256=sha,
-                         sam3_engine=vendor_commit(ENGINE_DIR))
+                         image_checkpoint_sha256=file_sha256(image_checkpoint), sam3_engine=vendor_commit(ENGINE_DIR))
         keys = sorted({(t["media_id"], i) for t, idx in zip(targets, fed, strict=True) for i in idx})
         paths = {(mid, fi): p for mid, fi, p in cache_frames(m, keys)}
         spec = {"model_dir": str(model_dir), "image_checkpoint": str(image_checkpoint), "masks": masks,
                 "memory_frame_selection": memory_frame_selection, "memory_stride_frames": memory_stride_frames,
-                "targets": []}
+                "clean_masks": clean_masks, "targets": []}
         for t, idx in zip(targets, fed, strict=True):
             width, height = sizes[t["media_id"]]
             x0, y0, x1, y1 = t["box"]
@@ -148,11 +167,13 @@ def stream(
                     lost += 1
                     continue
                 bx0, by0, bx1, by1 = r["box"]
+                if not (0 <= bx0 < bx1 <= width and 0 <= by0 < by1 <= height):
+                    raise RuntimeError(f"target {t['target']}, frame {idx[r['i']]}: box {r['box']} isn't inside "
+                                       f"the {width}x{height} frame (a mask of the wrong size?)")
                 rows.append({
                     "instance_idx": len(rows), "media_id": t["media_id"], "frame_idx": idx[r["i"]],
                     "class": t["class"], "score": r["score"],
-                    "x0": max(bx0, 0) / width, "y0": max(by0, 0) / height,
-                    "x1": min(bx1, width) / width, "y1": min(by1, height) / height,
+                    "x0": bx0 / width, "y0": by0 / height, "x1": bx1 / width, "y1": by1 / height,
                     "mask_rle": r["mask_rle"], "keypoints": None, "track_id": t["target"],
                 })
         w.add_provenance(**report["versions"])
@@ -164,15 +185,16 @@ def stream(
         p90 = per_frame[int(0.9 * (len(per_frame) - 1))]
         n_fed = sum(len(i) for i in fed)
         w.write("metrics", pa.table({
-            "name": ["seconds_per_frame_median", "seconds_per_frame_p90", "peak_vram_gib", "frames_fed",
-                     "frames_without_mask", "job_seconds"],
-            "class": pa.nulls(6, pa.string()),
-            "value": [statistics.median(per_frame), p90, report["peak_vram_gib"],
+            "name": ["seconds_per_frame_median", "seconds_per_frame_p90", "peak_vram_gib", "peak_vram_tracking_gib",
+                     "frames_fed", "frames_without_mask", "job_seconds"],
+            "class": pa.nulls(7, pa.string()),
+            "value": [statistics.median(per_frame), p90, report["peak_vram_gib"], report["peak_vram_tracking_gib"],
                       float(n_fed), float(lost), report["seconds"]],
         }))
         print(f"sam3.stream: {len(targets)} targets, {n_fed} frames fed, {lost} without a mask; "
               f"{statistics.median(per_frame):.3f} s/frame (median), "
-              f"peak VRAM {report['peak_vram_gib']:.1f} GiB, job {report['seconds']:.0f} s")
+              f"peak VRAM {report['peak_vram_gib']:.1f} GiB ({report['peak_vram_tracking_gib']:.1f} tracking), "
+              f"job {report['seconds']:.0f} s")
         spec_file.unlink()
         (w.tmp_dir / "job.json").unlink()
     return m.run(w.run_id)

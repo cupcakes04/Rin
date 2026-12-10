@@ -22,8 +22,8 @@ MOTION_GAP = 1.0               # seconds (3c)
 TEST_CLIPS = "20261206-081926-research.m7_test_clips-8b18"   # 2b: the 24 test clips at 5 fps
 TEST_SAM3 = "20261206-081935-sam3.concept-1022"
 TEST_TRACKS = "20261206-090239-boxmot.track-b958"
-TRACKER_1FPS = {"tracker": "bytetrack",
-                "settings": {"min_conf": 0.1, "track_thresh": 0.5, "max_lost_frames": 6}}  # 6 s, as 2b's 30 at 5 fps
+TRACKER_1FPS = {"tracker": "bytetrack", "settings": {"min_conf": 0.1, "track_thresh": 0.5},
+                "memory_s": 6.0}  # as 2b's (6 steps at 1 fps)
 
 m = Master("workspace/store")
 

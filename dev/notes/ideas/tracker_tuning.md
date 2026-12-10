@@ -13,7 +13,7 @@ flowchart LR
     OPT --> CFG["One tracker config<br/>per deployment"] --> EDGE["Edge device loads it"]
 ```
 
-Tuning belongs to **deployment**. Labelling uses BoxMOT untuned, as context: M7's check linked SAM3's per-frame boxes with ByteTrack to show a person their clip ([m7_test_set 2b](../../research/m7_test_set/README.md)), since SAM3's own video tracking needs every frame up front.
+Tuning belongs to **deployment**: one config for one camera, frame rate and kind of crowd. M8 runs the trackers stock on purpose (the user, 2026-12-10: not now), so its hand-off result is a baseline that tuning can only improve, and nothing is fitted to JRDB that a robot would not see. **When it is worth doing:** M8's step 3 lands between pass and fail (tuning is then the first lever, on JRDB's dev split, which now has real truth tracks, scored on test once); or the FYP robot has footage of its own (D-60), the deployment the config is for. Labelling uses BoxMOT untuned, as context: M7's check linked SAM3's per-frame boxes with ByteTrack to show a person their clip ([m7_test_set 2b](../../research/m7_test_set/README.md)), since `sam3.concept` labels frames one at a time (SAM3's streaming tracker, `sam3.stream`, came in M8).
 
 ## Known traps (from v1)
 

@@ -92,6 +92,10 @@ Check: `src/rin/servants/sam3/.venv/bin/python -c "import torch, sam3_engine; pr
 
 The checkpoint is not downloaded by Rin: put `sam3.pt` from [facebook/sam3](https://huggingface.co/facebook/sam3) (gated: accept the licence first) in `workspace/checkpoints/sam3/`, and pass its path to `concept`.
 
+**For `sam3.stream`** (frames fed as if live), the environment also carries the engine's `streaming` extra (Transformers' port of SAM 3, pinned in the lock), and two one-time steps need the network:
+1. The Hugging Face model: `hf download facebook/sam3` (into the Hugging Face cache, 3.3 GB). Then link it into the workspace without copying, with the commit it came from: `workspace/checkpoints/sam3/sam3-hf/` holds a `REVISION` file (the 40-character commit, `cat ~/.cache/huggingface/hub/models--facebook--sam3/refs/main`) and one symlink per file of `~/.cache/huggingface/hub/models--facebook--sam3/snapshots/<commit>/`. `sam3.stream` refuses a `model.safetensors` that isn't such a link, since the cache's file name is the weights' SHA-256, recorded in the run.
+2. The mask post-processing kernel: `src/rin/servants/sam3/.venv/bin/python -c "import sam3_engine; sam3_engine.prefetch_streaming_kernel()"`. The engine never downloads at run time and refuses to load the streaming model without it.
+
 ## 8. The YOLO environment (GPU)
 
 `yolo.train` runs Ultralytics in a separate environment, defined in `src/rin/servants/yolo/pyproject.toml` (Ultralytics, PyTorch for CUDA 13.0). The first `train` call creates it; to create it ahead of time:
@@ -116,9 +120,15 @@ hf download google/embeddinggemma-2 --revision f9972ac22e696a105c482202646979e33
 
 Check: `src/rin/servants/gemma/.venv/bin/python -c "import torch, embeddinggemma_engine; print(torch.cuda.is_available())"` prints `True`.
 
-## 10. The BoxMOT environment (CPU)
+## 10. The BoxMOT environment
 
-`boxmot.track` links a detection run's boxes into tracks with BoxMOT, an upstream repo vendored unchanged in `vendors/boxmot`, in a separate environment defined in `src/rin/servants/boxmot/pyproject.toml`. It runs on the CPU (ByteTrack needs no model). The first `track` call creates it; to create it ahead of time:
+`boxmot.track` links a detection run's boxes into tracks with BoxMOT, an upstream repo vendored unchanged in `vendors/boxmot`, in a separate environment defined in `src/rin/servants/boxmot/pyproject.toml`. ByteTrack runs on the CPU with no model. BotSort also needs a ReID model, BoxMOT's stock OSNet, fetched once into the workspace (BoxMOT itself would write it into `vendors/boxmot`, which stays unchanged):
+
+```bash
+uv run --project src/rin/servants/boxmot python -I -c "from pathlib import Path; from boxmot.resources.download import download_file; download_file('https://drive.google.com/uc?id=1sSwXSUlj4_tHZequ_iZ8w_Jh0VaRQMqF', Path('workspace/checkpoints/boxmot/osnet_x0_25_msmt17.pt'))"
+sha256sum workspace/checkpoints/boxmot/osnet_x0_25_msmt17.pt  # 6f57607fed9f502b9efed546108132ee715df5a5b6e6932c6269bacb47f59f99
+```
+ The first `track` call creates it; to create it ahead of time:
 
 ```bash
 git submodule update --init vendors/boxmot

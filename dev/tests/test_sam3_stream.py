@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -13,7 +14,7 @@ from rin import Master, Run, core
 from rin.servants import sam3
 
 STREAM_MODULE = sys.modules["rin.servants.sam3.stream"]
-MEMORY = {"memory_frame_selection": "present", "memory_stride_frames": 1}
+MEMORY = {"memory_frame_selection": "present", "memory_stride_frames": 1, "clean_masks": True}
 
 
 @pytest.fixture
@@ -57,7 +58,8 @@ def _fake_job(seen: dict) -> object:
             out.append({"target": t["target"], "seed_area_px": 100, "results": results,
                         "seconds": [0.5] + [0.25] * (len(t["frames"]) - 1)})
         (spec_file.parent / "job.json").write_text(json.dumps({
-            "targets": out, "versions": {"transformers": "fake"}, "peak_vram_gib": 3.0, "seconds": 2.0}))
+            "targets": out, "versions": {"transformers": "fake", "sam3_engine_version": "0.2.0"},
+            "peak_vram_gib": 3.0, "peak_vram_tracking_gib": 2.5, "seconds": 2.0}))
 
     return run
 
@@ -74,7 +76,8 @@ def test_stream_files_boxes_on_the_frames_fed(m: Master, frames: Run, models, mo
     (t,) = seen["spec"]["targets"]
     assert len(t["frames"]) == 3  # frames 2, 5, 8
     assert (seen["spec"]["memory_frame_selection"], seen["spec"]["memory_stride_frames"]) == ("present", 1)
-    assert run.config["memory_frame_selection"] == "present"
+    assert run.config["memory_frame_selection"] == "present" and run.config["clean_masks"] is True
+    assert seen["spec"]["clean_masks"] is True
     assert t["box_px"] == [0.25 * SIZE[0], 0.25 * SIZE[1], 0.5 * SIZE[0], 0.75 * SIZE[1]]
     boxes = run.instances().df().sort_values("frame_idx")
     assert boxes["frame_idx"].tolist() == [2, 5]  # frame 8's mask was empty: lost
@@ -86,7 +89,33 @@ def test_stream_files_boxes_on_the_frames_fed(m: Master, frames: Run, models, mo
     assert metrics["seconds_per_frame_median"] == 0.25  # the seeding frame isn't a tracking step
     ((sha, code),) = m.sql("SELECT checkpoint_sha256, code FROM runs WHERE run_id = ?", [run.id]).fetchall()
     assert sha == "ab" * 32
-    assert json.loads(code)["facebook_sam3_revision"] == "3c879f39" and json.loads(code)["sam3_engine"] == "engine123"
+    code = json.loads(code)
+    assert code["facebook_sam3_revision"] == "3c879f39"
+    assert code["sam3_engine"] == "engine123" and code["sam3_engine_version"] == "0.2.0"  # the commit isn't overwritten
+    assert code["image_checkpoint_sha256"] == hashlib.sha256(b"not really weights").hexdigest()
+    assert run.config["image_checkpoint"] == "checkpoints/sam3.pt"
+    assert metrics["peak_vram_tracking_gib"] == 2.5
+
+
+def test_stream_refuses_a_box_outside_the_frame(m: Master, frames: Run, models, monkeypatch) -> None:
+    fake = _fake_job({})
+
+    def wide(job_dir: Path, spec_file: Path, script: str) -> None:
+        fake(job_dir, spec_file, script)
+        job = json.loads((spec_file.parent / "job.json").read_text())
+        job["targets"][0]["results"][0]["box"] = [8.0, 8.0, SIZE[0] + 5.0, 56.0]
+        (spec_file.parent / "job.json").write_text(json.dumps(job))
+
+    monkeypatch.setattr(STREAM_MODULE, "run_job", wide)
+    with pytest.raises(RuntimeError, match="isn't inside"):
+        sam3.stream(m, frames, [_target(m)], model_dir=models[0], image_checkpoint=models[1], **MEMORY, every_nth=3)
+
+
+def test_stream_needs_weights_named_by_their_hash(m: Master, frames: Run, models) -> None:
+    (models[0] / "model.safetensors").unlink()
+    (models[0] / "model.safetensors").write_bytes(b"a copy, not a cache link")
+    with pytest.raises(ValueError, match="SHA-256"):
+        sam3.stream(m, frames, [_target(m)], model_dir=models[0], image_checkpoint=models[1], **MEMORY)
 
 
 @pytest.mark.parametrize(("over", "error"), [
@@ -94,6 +123,7 @@ def test_stream_files_boxes_on_the_frames_fed(m: Master, frames: Run, models, mo
     ({"stop_frame": 20}, "aren't in"),
     ({"box": [0.5, 0.2, 0.4, 0.9]}, "isn't inside"),
     ({"target": "a"}, "must be an int"),
+    ({"target": True}, "must be an int"),
 ])
 def test_stream_refusals(m: Master, frames: Run, models, over: dict, error: str) -> None:
     with pytest.raises(ValueError, match=error):
@@ -114,8 +144,9 @@ def test_stream_needs_the_model_revision(m: Master, frames: Run, models) -> None
 
 
 @pytest.mark.parametrize(("memory", "error"), [
-    ({"memory_frame_selection": "latest", "memory_stride_frames": 1}, "'recent' or 'present'"),
-    ({"memory_frame_selection": "present", "memory_stride_frames": 0}, "positive integer"),
+    ({"memory_frame_selection": "latest", "memory_stride_frames": 1, "clean_masks": True}, "'recent' or 'present'"),
+    ({"memory_frame_selection": "present", "memory_stride_frames": 0, "clean_masks": True}, "positive integer"),
+    ({"memory_frame_selection": "present", "memory_stride_frames": 1, "clean_masks": 1}, "True or False"),
 ])
 def test_stream_memory_settings(m: Master, frames: Run, models, memory: dict, error: str) -> None:
     with pytest.raises(ValueError, match=error):

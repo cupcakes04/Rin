@@ -30,7 +30,7 @@ Each camera's JPG folder becomes one MP4, so ingest and every servant read it un
 | **12** | 49.3 / 47.5 dB | 25 MB |
 | 17 | 45.2 / 43.4 dB | 14 MB |
 
-CRF 12, at JRDB's stated 15 fps (not measured here), full range like the JPGs (`yuvj420p`).
+CRF 12, at JRDB's stated 15 fps (checked by the [2026-12-09 audit](../../audits/2026-12-09.md#24-targetspy-leaves-truncatedslivertiny-visible-targets-in-test-plus-minor-step-1-split-and-reporting-discrepancies-medium) on JRDB's 3D labels: moving people cover a median 0.94–1.48 m per 15 frames on three standing sequences, a walking pace), full range like the JPGs (`yuvj420p`).
 
 ## 1b · The truth
 
@@ -42,13 +42,13 @@ CRF 12, at JRDB's stated 15 fps (not measured here), full range like the JPGs (`
 
 **Defects, and what `truth.jrdb` does:**
 - 6 boxes with negative width, at the panorama seam (tressider-2019-04-26_2, cameras 4 and 6): dropped;
-- 229 boxes run past the frame edge, by a median 0.7 px, at most 32 px: clipped;
+- 1,288 boxes run past the frame edge: 1,059 by float rounding alone (about 1e-13 px), 229 visibly (median 0.7 px, at most 32 px). 1,283 are clipped, and the 5 lying wholly past it dropped;
 - one id on two people: `pedestrian:0` in tressider-2019-04-26_2, on 46 frames of cameras 0 and 2. Its boxes stay as person boxes with no track;
 - 82 boxes (one track in hewlett-packard-intersection, camera 0) have no attributes, so they get no decisions.
 
-**The three checks, the agent's look** (seed 0, cameras 0 and 2; pictures in `workspace/research/m8/look/`):
+**The three checks, the agent's look** (seed 0, all five cameras; pictures in `workspace/research/m8/look/`):
 1. **Does an id stay on one person?** 8 tracks drawn at random, one crop per second: each stays on one person, including through doors and behind pillars. Far-off people (packard, gates-to-clark) are blobs whose identity can't be told by eye.
-2. **Is an id shared across cameras?** Yes: 32,534 same-frame pairs at the seam between cameras 0 and 2, and all 10 drawn show the same person in both.
+2. **Is an id shared across cameras?** Yes: 32,534 same-frame pairs at the seams between neighbouring cameras, and all 10 drawn show the same person in both.
 3. **How are hidden people boxed?** Around the whole body, hidden parts included: a person behind a pillar's edge, seated people behind chairs boxed down to the floor, and fully hidden people boxed where they stand behind others. People seen through a glass wall are labelled too (huang-2).
 
 **The user's check (2026-12-09), the same pictures: pass.** One or two boxes off in all of them:
@@ -77,13 +77,13 @@ Kept together, so a test never sees a place dev tuned on:
 
 **How much the robot drives** ([survey.py](survey.py) `motion`, cameras 0 and 2, one frame pair per second): the median Farneback flow at half size. On its own it mixes two things: people walking close to one camera raise that camera alone (jordan-hall: 0.36 px on camera 0, 0.04 on camera 2). So a second counts as **driving** when the flow on *both* cameras is above 0.3 px, since only the robot's own motion moves every view at once. The lower of the two cameras' flows, over all 1,871 seconds, has two humps (most seconds under 0.1 px, a second hump at 0.4–2 px) with a valley at about 0.15–0.27 px; 0.3 sits at the valley's top. At 0.5 a sequence's share of driving seconds drops by up to 21 points (memorial-court 96% to 75%), but every sequence keeps its kind.
 
-**The split** ([split.py](split.py), seed 0): a unit is a place, and a unit's kind is its share of driving seconds: **driving** (≥ 60%), **mixed** (5–60%), **standing** (< 5%). A third of the units of each kind go to dev, the rest to test. Step 2 also tags each target's own seconds driving or standing, which is finer than a sequence's kind.
+**The split** ([split.py](split.py), seed 0): a unit is a place, and a unit's kind is its share of driving seconds: **driving** (≥ 60%), **mixed** (5–60%), **standing** (< 5%). A third of the units of each kind go to dev, the rest to test. **clark-center-intersection is dropped** from both: it was filmed in the same courtyard on the same day as clark-center (test), noticed by the [2026-12-09 audit](../../audits/2026-12-09.md#triage-2026-12-09-the-agent-decisions-the-users-in-chat) after the ingest; a redraw with the place grouped would have moved the pilot's sequences into test. Its media stay in the store as `val`, unused. Step 2 also tags each target's own seconds driving or standing, which is finer than a sequence's kind.
 
 | Sequence | Split | Kind (unit) | Driving | Outdoor | Seconds | Targets (cam 0) |
 |---|---|---|---|---|---|---|
 | memorial-court-2019-03-16_0 | dev | driving | 96% | yes | 73 | 62 (20) |
 | meyer-green-2019-03-16_0 | dev | driving | 100% | yes | 31 | 23 (6) |
-| clark-center-intersection-2019-02-28_0 | dev | mixed | 29% | yes | 67 | 128 (41) |
+| clark-center-intersection-2019-02-28_0 | dropped | mixed | 29% | yes | 67 | 128 (41) |
 | forbes-cafe-2019-01-22_0 | dev | mixed | 54% | no | 96 | 90 (16) |
 | huang-2-2019-01-25_0 | dev | mixed | 39% | no | 58 | 40 (17) |
 | stlc-111-2019-04-19_0 | dev | standing | 0% | no | 116 | 141 (90) |
@@ -109,7 +109,8 @@ Kept together, so a test never sees a place dev tuned on:
 | huang-lane-2019-02-12_0 | test | standing | 0% | yes | 48 | 122 (30) |
 | jordan-hall-2019-04-22_0 | test | standing | 4% | no | 101 | 198 (82) |
 
-- dev: 10 sequences, 10.3 min, 582 targets (214 on camera 0), 5 outdoor, kinds {'driving': 2, 'mixed': 3, 'standing': 5}
+- dev: 9 sequences, 9.2 min, 454 targets (173 on camera 0), 4 outdoor, kinds {'driving': 2, 'mixed': 2, 'standing': 5}
+- dropped: clark-center-intersection, 1.1 min, 128 targets (41 on camera 0)
 - test: 17 sequences, 20.7 min, 1815 targets (516 on camera 0), 5 outdoor, kinds {'driving': 4, 'mixed': 7, 'standing': 6}
 
 ## In the store

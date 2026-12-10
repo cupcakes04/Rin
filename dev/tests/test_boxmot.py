@@ -15,6 +15,7 @@ from rin.servants import boxmot
 
 BOXMOT_MODULE = sys.modules["rin.servants.boxmot"]
 SETTINGS = {"min_conf": 0.1, "track_thresh": 0.5}
+MEMORY_S = 2.0
 
 
 @pytest.fixture
@@ -74,7 +75,7 @@ def test_track_ids_are_unique_in_the_run_and_first_boxes_stay_untracked(
     sent: dict = {}
     monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job(sent))
     dets = _boxes(m, frames)
-    tracked = boxmot.track(m, dets, tracker="bytetrack", settings=SETTINGS)
+    tracked = boxmot.track(m, dets, tracker="bytetrack", settings=SETTINGS, memory_s=MEMORY_S)
 
     before = m.sql("SELECT * EXCLUDE (run_id, track_id) FROM instances WHERE run_id = ? ORDER BY instance_idx",
                    [dets.id]).df()
@@ -86,7 +87,7 @@ def test_track_ids_are_unique_in_the_run_and_first_boxes_stay_untracked(
     assert sorted(len(v) for v in per_media) == [1, 1]
     assert len({int(v[0]) for v in per_media}) == 2
     assert after["track_id"].isna().sum() == 3  # each media's first box
-    assert tracked.info["config"] == {"tracker": "bytetrack", "settings": SETTINGS}
+    assert tracked.info["config"] == {"tracker": "bytetrack", "settings": SETTINGS, "memory_s": MEMORY_S}
     assert tracked.info["code"]["boxmot"] == "boxmot123"
 
 
@@ -95,7 +96,7 @@ def test_the_spec_steps_through_every_frame_in_time_order_with_empty_frames(
 ) -> None:
     sent: dict = {}
     monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job(sent))
-    boxmot.track(m, _boxes(m, frames), tracker="bytetrack", settings=SETTINGS)
+    boxmot.track(m, _boxes(m, frames), tracker="bytetrack", settings=SETTINGS, memory_s=MEMORY_S)
     n_frames = dict(m.sql("SELECT media_id, count(*) FROM frame_sets WHERE run_id = ? GROUP BY media_id",
                           [frames.id]).fetchall())
     sizes = {mid: (w, h) for mid, w, h in m.sql("SELECT media_id, width, height FROM media").fetchall()}
@@ -110,7 +111,7 @@ def test_the_spec_steps_through_every_frame_in_time_order_with_empty_frames(
 def test_two_classes_are_refused(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job({}))
     with pytest.raises(ValueError, match="one class at a time"):
-        boxmot.track(m, _boxes(m, frames, classes=("person", "car")), tracker="bytetrack", settings=SETTINGS)
+        boxmot.track(m, _boxes(m, frames, classes=("person", "car")), tracker="bytetrack", settings=SETTINGS, memory_s=MEMORY_S)
 
 
 def test_a_frame_set_with_a_hole_is_refused(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -129,12 +130,12 @@ def test_a_frame_set_with_a_hole_is_refused(m: Master, frames: Run, monkeypatch:
                                         "rank": pa.nulls(len(keep), pa.int64())}))
     holed = m.run(w.run_id)
     with pytest.raises(ValueError, match="steady sample"):
-        boxmot.track(m, _boxes(m, holed, skip_second=False), tracker="bytetrack", settings=SETTINGS)
+        boxmot.track(m, _boxes(m, holed, skip_second=False), tracker="bytetrack", settings=SETTINGS, memory_s=MEMORY_S)
 
 
 def test_an_unknown_tracker_is_refused(m: Master, frames: Run) -> None:
     with pytest.raises(ValueError, match="tracker must be one of"):
-        boxmot.track(m, _boxes(m, frames), tracker="occluboost", settings=SETTINGS)
+        boxmot.track(m, _boxes(m, frames), tracker="occluboost", settings=SETTINGS, memory_s=MEMORY_S)
 
 
 def test_a_students_detections_are_tracked_and_keep_their_frame_set(
@@ -145,7 +146,7 @@ def test_a_students_detections_are_tracked_and_keep_their_frame_set(
     monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job({}))
     model = m.run(frames.inputs[0])  # any run without a frame set stands in for the yolo.train run
     assert "frame_sets" not in model.tables
-    tracked = boxmot.track(m, _boxes(m, frames, model=model), tracker="bytetrack", settings=SETTINGS)
+    tracked = boxmot.track(m, _boxes(m, frames, model=model), tracker="bytetrack", settings=SETTINGS, memory_s=MEMORY_S)
     assert frame_set_of(m, tracked) == frames.id
 
 
@@ -153,7 +154,129 @@ def test_a_run_with_no_boxes_tracks_to_an_empty_run(m: Master, frames: Run, monk
     """An idle clip or a weak student gives no boxes; that is an empty result, not an error."""
     sent: dict = {}
     monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job(sent))
-    tracked = boxmot.track(m, _boxes(m, frames, classes=()), tracker="bytetrack", settings=SETTINGS)
+    tracked = boxmot.track(m, _boxes(m, frames, classes=()), tracker="bytetrack", settings=SETTINGS, memory_s=MEMORY_S)
     assert m.sql("SELECT count(*) FROM instances WHERE run_id = ?", [tracked.id]).fetchall() == [(0,)]
     assert all(f == [] for media in sent["media"] for f in media["frames"])
     assert frame_set_of(m, tracked) == frames.id
+
+
+def test_memory_in_seconds_becomes_steps_per_media(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    """BoxMOT counts memory in tracker steps; at about 4 fps, 2 s is about 8 (audit 2026-12-07 §4.4)."""
+    sent: dict = {}
+    monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job(sent))
+    boxmot.track(m, _boxes(m, frames), tracker="bytetrack", settings=SETTINGS, memory_s=MEMORY_S)
+    pts: dict[str, list[float]] = {}
+    for mid, t in m.sql("""SELECT s.media_id, f.pts FROM frame_sets s JOIN frames f USING (media_id, frame_idx)
+                           WHERE s.run_id = ? ORDER BY s.media_id, f.pts""", [frames.id]).fetchall():
+        pts.setdefault(mid, []).append(t)
+    for media in sent["media"]:
+        gaps = sorted(b - a for a, b in zip(pts[media["media_id"]], pts[media["media_id"]][1:]))
+        expected = round(MEMORY_S / gaps[len(gaps) // 2]) if gaps else 1  # the one-frame image has no step
+        assert media["max_lost_frames"] == expected
+    assert sorted(media["max_lost_frames"] for media in sent["media"])[-1] in (7, 8)  # about 2 s at about 4 fps
+    assert all(media["frame_files"] is None for media in sent["media"])  # bytetrack without cmc sees no images
+    assert sent["reid_weights"] is None and sent["reid_device"] is None
+
+
+@pytest.mark.parametrize("bad", [0, -1.0, True, "2"])
+def test_memory_must_be_seconds_above_zero(m: Master, frames: Run, bad: object) -> None:
+    with pytest.raises(ValueError, match="memory_s"):
+        boxmot.track(m, _boxes(m, frames), tracker="bytetrack", settings=SETTINGS, memory_s=bad)
+
+
+def test_memory_in_tracker_steps_is_refused(m: Master, frames: Run) -> None:
+    with pytest.raises(ValueError, match="memory_s"):
+        boxmot.track(m, _boxes(m, frames), tracker="bytetrack", settings={**SETTINGS, "max_lost_frames": 30},
+                     memory_s=MEMORY_S)
+
+
+def test_camera_motion_compensation_gets_the_cached_frames(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: dict = {}
+    monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job(sent))
+    boxmot.track(m, _boxes(m, frames), tracker="bytetrack", settings={**SETTINGS, "use_cmc": True}, memory_s=MEMORY_S)
+    for media in sent["media"]:
+        assert len(media["frame_files"]) == len(media["frames"])
+        assert all(Path(f).is_file() for f in media["frame_files"])
+
+
+def _weights(m: Master) -> Path:
+    path = m.layout.workspace / "checkpoints" / "boxmot" / "reid.pt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"not really a model")
+    return path
+
+
+def test_botsort_records_its_reid_weights_and_gets_frames(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: dict = {}
+    monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job(sent))
+    weights = _weights(m)
+    tracked = boxmot.track(m, _boxes(m, frames), tracker="botsort", settings={}, memory_s=MEMORY_S,
+                           reid_weights=weights, reid_device="cpu")
+    assert tracked.info["config"]["reid_weights"] == "checkpoints/boxmot/reid.pt"
+    assert tracked.info["config"]["reid_device"] == "cpu"
+    assert len(tracked.info["code"]["reid_weights_sha256"]) == 64
+    assert sent["reid_weights"] == str(weights.resolve())
+    assert all(media["frame_files"] is not None for media in sent["media"])
+
+
+def test_botsort_without_reid_weights_is_refused(m: Master, frames: Run) -> None:
+    with pytest.raises(FileNotFoundError, match="reid_weights"):
+        boxmot.track(m, _boxes(m, frames), tracker="botsort", settings={}, memory_s=MEMORY_S)
+    with pytest.raises(ValueError, match="reid_device"):
+        boxmot.track(m, _boxes(m, frames), tracker="botsort", settings={}, memory_s=MEMORY_S,
+                     reid_weights=_weights(m), reid_device="gpu")
+
+
+def test_reid_weights_for_a_tracker_without_appearance_are_refused(m: Master, frames: Run) -> None:
+    with pytest.raises(ValueError, match="no appearance model"):
+        boxmot.track(m, _boxes(m, frames), tracker="bytetrack", settings=SETTINGS, memory_s=MEMORY_S,
+                     reid_weights=_weights(m), reid_device="cpu")
+    with pytest.raises(ValueError, match="no appearance model"):
+        boxmot.track(m, _boxes(m, frames), tracker="botsort", settings={"use_embeddings": False}, memory_s=MEMORY_S,
+                     reid_weights=_weights(m), reid_device="cpu")
+
+
+EMBED_MODULE = sys.modules["rin.servants.boxmot.embed"]
+
+
+def _fake_embed_job(sent: dict) -> object:
+    """Stands in for embed_job.py: a 4-dim unit vector per box."""
+
+    def run(_job_dir: Path, spec_file: Path, script: str) -> None:
+        assert script == "embed_job.py"
+        spec = json.loads(spec_file.read_text())
+        sent.update(spec)
+        n = sum(len(b) for b in spec["boxes"])
+        import numpy as np
+        np.save(spec_file.parent / "embeddings.npy", np.tile(np.array([1, 0, 0, 0], np.float16), (n, 1)))
+        (spec_file.parent / "job.json").write_text(json.dumps({"versions": {"boxmot_version": "fake"}, "seconds": 0.1}))
+
+    return run
+
+
+def test_embed_boxes_gives_one_vector_per_box_with_its_instance(m: Master, frames: Run,
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: dict = {}
+    monkeypatch.setattr(EMBED_MODULE, "run_job", _fake_embed_job(sent))
+    monkeypatch.setattr(EMBED_MODULE, "vendor_commit", lambda _repo: "boxmot123")
+    dets = _boxes(m, frames)
+    run = boxmot.embed_boxes(m, dets, where="score >= 0.5", reid_weights=_weights(m), reid_device="cpu")
+    rows = m.sql("SELECT instance_idx, kind FROM embeddings WHERE run_id = ? ORDER BY row", [run.id]).fetchall()
+    n_boxes = m.sql("SELECT count(*) FROM instances WHERE run_id = ?", [dets.id]).fetchall()[0][0]
+    assert len(rows) == n_boxes and {k for _, k in rows} == {"reid"}
+    assert sorted(i for i, _ in rows) == list(range(n_boxes))
+    assert run.vectors().shape == (n_boxes, 4)
+    assert run.inputs == [frames.id, dets.id]
+    assert run.info["config"]["reid_weights"] == "checkpoints/boxmot/reid.pt"
+    assert len(run.info["code"]["reid_weights_sha256"]) == 64
+    assert len(sent["images"]) == len(sent["sizes"]) == len(sent["boxes"])
+
+
+def test_embed_boxes_refuses_bad_arguments(m: Master, frames: Run) -> None:
+    dets = _boxes(m, frames)
+    with pytest.raises(ValueError, match="reid_device"):
+        boxmot.embed_boxes(m, dets, where="true", reid_weights=_weights(m), reid_device="gpu")
+    with pytest.raises(FileNotFoundError):
+        boxmot.embed_boxes(m, dets, where="true", reid_weights=m.layout.workspace / "nope.pt", reid_device="cpu")
+    with pytest.raises(ValueError, match="no box passing"):
+        boxmot.embed_boxes(m, dets, where="score > 2", reid_weights=_weights(m), reid_device="cpu")

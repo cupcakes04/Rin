@@ -2,12 +2,14 @@
 
     uv run python dev/research/m8_sam3/render.py RUN_ID TARGET [TARGET ...]
 
-One MP4 per target, at real speed (the frames fed, at 15 / every_nth fps), into
-workspace/research/m8/clips/<run>_<target>.mp4. Drawn on each frame:
+One MP4 per target, every frame from the point to the stop at 15 fps (real speed, as score.py scores
+it), into workspace/research/m8/clips/<run>_<target>.mp4. Drawn on each frame:
 - green: the target's truth box (thin when JRDB marks it hidden);
 - grey: every other truth person;
-- magenta: the system's box (SAM3's), with its score;
-- the top bar: target, seconds since the point, the target's state and the frame's label from score.py.
+- magenta: the system's box (SAM3's), with its score: thick on a frame SAM3 was fed, thin when it is
+  the last fed box, held;
+- the top bar: target, seconds since the point, whether SAM3 looked or the box is held, the target's
+  state and the frame's label from score.py.
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ def render(m: Master, run_id: str, target: int) -> Path:
     (t,) = [x for x in run.config["targets"] if x["target"] == target]
     track = target // 10
     (path, w, h), = m.sql("SELECT path, width, height FROM media WHERE media_id = ?", [t["media_id"]]).fetchall()
-    frames = list(range(t["point_frame"], t["stop_frame"] + 1, n))
+    frames = list(range(t["point_frame"], t["stop_frame"] + 1))
     sys_box = {fi: (b, s) for fi, s, *b in m.sql(
         "SELECT frame_idx, score, x0, y0, x1, y1 FROM instances WHERE run_id = ? AND track_id = ?",
         [run_id, target]).fetchall()}
@@ -55,10 +57,14 @@ def render(m: Master, run_id: str, target: int) -> Path:
     out = OUT / "clips" / f"{run_id}_{target}.mp4"
     out.parent.mkdir(parents=True, exist_ok=True)
     with av.open(str(out), mode="w") as container:
-        stream = container.add_stream("libx264", rate=Fraction(15, n))
+        stream = container.add_stream("libx264", rate=Fraction(15))
         stream.width, stream.height, stream.pix_fmt = w, h + 24, "yuv420p"
         stream.options = {"crf": "20"}
+        held = None
         for fi, rgb in read_frames(m.layout.media_file(path), frames):
+            fed = (fi - t["point_frame"]) % n == 0
+            if fed:
+                held = sys_box.get(fi)
             im = Image.new("RGB", (w, h + 24))
             im.paste(Image.fromarray(rgb), (0, 24))
             d = ImageDraw.Draw(im)
@@ -68,12 +74,13 @@ def render(m: Master, run_id: str, target: int) -> Path:
                     d.rectangle(box, outline=(0, 220, 0), width=1 if occ == "fully_occluded" else 3)
                 else:
                     d.rectangle(box, outline=(160, 160, 160), width=1)
-            if fi in sys_box:
-                (x0, y0, x1, y1), s = sys_box[fi]
-                d.rectangle((x0 * w, y0 * h + 24, x1 * w, y1 * h + 24), outline=(255, 0, 255), width=2)
+            if held is not None:
+                (x0, y0, x1, y1), s = held
+                d.rectangle((x0 * w, y0 * h + 24, x1 * w, y1 * h + 24), outline=(255, 0, 255), width=3 if fed else 1)
                 d.text((x0 * w + 2, y1 * h + 26 - 14), f"{s:.2f}", fill=(255, 0, 255))
             state, label = labels.get(fi, ("point", "point"))
-            d.text((4, 5), f"target {target}  t={(fi - t['point_frame']) / 15:5.1f}s  target is {state}  ->  {label}",
+            d.text((4, 5), f"target {target}  t={(fi - t['point_frame']) / 15:5.1f}s  {'SAM3 looked' if fed else 'box held   '}  "
+                   f"target is {state}  ->  {label}",
                    fill=COLOURS.get(label, (255, 255, 255)))
             frame = av.VideoFrame.from_ndarray(np.asarray(im), format="rgb24")
             for packet in stream.encode(frame):

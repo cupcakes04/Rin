@@ -111,7 +111,7 @@ The names come from v1; the meaning is new. In v1 the Master was a mutable catal
 flowchart LR
     G["1 · Holy grail, single round<br/>spatial, synthetic (M5–M6)<br/>done"] --> RL["2 · The loop on real footage<br/>one scenario end to end,<br/>then round 2"]
     RL --> MAP{"Capability map (D-50):<br/>the scenario pulls<br/>the next leaf"}
-    MAP --> T["Tracks<br/>first as the unit of checking"]
+    MAP --> T["Tracks<br/>context for checking (D-49),<br/>S2's hand-off (M8)"]
     MAP --> V["VLM<br/>judge · modifiers · actions"]
     MAP --> D["Dense · masks · …"]
     T & V & D --> AN["Analysis + search"]

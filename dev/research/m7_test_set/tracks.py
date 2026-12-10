@@ -25,7 +25,8 @@ FPS = 5              # the tracker's sampling rate
 TEST_EVERY = 50      # every 50th frame at 5 fps: a test frame every 10 s, 12 per clip
 SAM3 = "workspace/checkpoints/sam3/sam3.pt"
 PERSON = {"person": "person"}
-TRACKER = {"tracker": "bytetrack", "settings": {"min_conf": 0.1, "track_thresh": 0.5}}  # m7_test_set README, 2b
+TRACKER = {"tracker": "bytetrack", "settings": {"min_conf": 0.1, "track_thresh": 0.5},  # m7_test_set README, 2b
+           "memory_s": 6.0}  # 30 steps at 5 fps, BoxMOT's default when 2b ran
 
 m = Master("workspace/store")
 
