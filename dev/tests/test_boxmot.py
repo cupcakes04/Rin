@@ -280,3 +280,11 @@ def test_embed_boxes_refuses_bad_arguments(m: Master, frames: Run) -> None:
         boxmot.embed_boxes(m, dets, where="true", reid_weights=m.layout.workspace / "nope.pt", reid_device="cpu")
     with pytest.raises(ValueError, match="no box passing"):
         boxmot.embed_boxes(m, dets, where="score > 2", reid_weights=_weights(m), reid_device="cpu")
+
+
+def test_botsort_without_cmc_or_reid_needs_no_frames(m: Master, frames: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: dict = {}
+    monkeypatch.setattr(BOXMOT_MODULE, "run_job", _fake_job(sent))
+    boxmot.track(m, _boxes(m, frames), tracker="botsort", settings={"use_cmc": False, "use_embeddings": False},
+                 memory_s=MEMORY_S)
+    assert all(media["frame_files"] is None for media in sent["media"])

@@ -38,39 +38,41 @@ Dev has 172 targets on cameras 0 and 2 (145 on camera 0, 27 on camera 2; **stlc-
 
 ## The dev run (2e)
 
-Every dev target, 9 sequences. Scored on every frame from the point on, as a live feed shows it: SAM3's box on a frame it was fed, the last fed box held in between. "On target" is on visible frames (fully or mostly visible); "per target" counts each pointed person once (the pick rule's number). The intervals resample whole sequences, 2,000 draws, the same draws for every run.
+Every dev target, 9 sequences. Scored on every frame from the point on, as a live feed shows it: SAM3's box on a frame it was fed (the point frame first), the last fed box held in between. "On target" is on visible frames (fully or mostly visible); "per target" counts each pointed person once (the pick rule's number). The intervals resample whole sequences, 2,000 draws, the same draws for every run. Full output: `workspace/research/m8/compare_dev.md`.
+
+> **Rescored 2026-12-10** after the outside audit ([2026-12-10, finding 2](../../audits/2026-12-10.md)): score.py had held nothing until SAM3's second look, so the first n − 1 frames of every target read "lost". Every number below is the fixed one; the pick did not change.
 
 | Fed every n | Memory | s/frame | On target, per target [95%] | per frame | fed frames only | Other person while out of view [95%] | ≥ 1 s on another | Lost ≥ 1 s, came back |
 |---|---|---|---|---|---|---|---|---|
-| **3** | **present/1** | 0.136 | **0.893 [0.816, 0.923]** | 0.927 | 0.949 | **0.033 [0.021, 0.068]** | 9 of 172 | 23, 7 |
-| 3 | recent/1 | 0.136 | 0.892 [0.832, 0.914] | 0.920 | 0.942 | 0.061 [0.044, 0.108] | 18 of 172 | 26, 9 |
-| 5 | recent/1 | 0.136 | 0.845 [0.781, 0.869] | 0.889 | 0.947 | 0.062 [0.045, 0.117] | 12 of 172 | 30, 18 |
-| 5 | present/1 | 0.136 | 0.829 [0.733, 0.868] | 0.878 | 0.930 | 0.054 [0.036, 0.111] | 6 of 172 | 35, 17 |
-| 8 | present/1 | 0.137 | 0.728 [0.649, 0.770] | 0.807 | 0.922 | 0.043 [0.016, 0.082] | 6 of 172 | 47, 31 |
-| 15 | present/1 | 0.135 | 0.522 [0.452, 0.585] | 0.663 | 0.888 | 0.106 [0.040, 0.141] | 16 of 172 | 83, 62 |
-| 30 | present/1 | 0.133 | 0.287 [0.250, 0.367] | 0.492 | 0.769 | 0.197 [0.110, 0.226] | 71 of 172 | 172, 150 |
+| **3** | **present/1** | 0.136 | **0.909 [0.834, 0.940]** | 0.935 | 0.949 | **0.033 [0.021, 0.068]** | 9 of 172 | 22, 6 |
+| 3 | recent/1 | 0.136 | 0.908 [0.849, 0.932] | 0.929 | 0.942 | 0.061 [0.044, 0.108] | 18 of 172 | 25, 8 |
+| 5 | recent/1 | 0.136 | 0.875 [0.813, 0.900] | 0.905 | 0.947 | 0.062 [0.045, 0.117] | 12 of 172 | 30, 18 |
+| 5 | present/1 | 0.136 | 0.859 [0.765, 0.898] | 0.894 | 0.930 | 0.054 [0.036, 0.111] | 6 of 172 | 35, 17 |
+| 8 | present/1 | 0.137 | 0.774 [0.697, 0.817] | 0.832 | 0.922 | 0.043 [0.016, 0.082] | 6 of 172 | 46, 30 |
+| 15 | present/1 | 0.135 | 0.587 [0.523, 0.664] | 0.698 | 0.888 | 0.106 [0.040, 0.141] | 16 of 172 | 80, 59 |
+| 30 | present/1 | 0.133 | 0.366 [0.326, 0.476] | 0.537 | 0.769 | 0.197 [0.110, 0.226] | 79 of 172 | 166, 137 |
 
-Paired against the pick (each minus it), on target per target / other while out of view: every 3rd `recent`/1 +0.001 [−0.020, 0.040] / +0.029 [0.013, 0.058]; every 5th `recent`/1 −0.049 [−0.071, −0.030] / +0.033 [0.019, 0.060]; every 5th `present`/1 −0.067 [−0.103, −0.048] / +0.024 [0.006, 0.055].
+Paired against the pick (each minus it; the difference, then its interval), on target per target / other while out of view: every 3rd `recent`/1 −0.001 [−0.020, 0.040] / +0.028 [0.013, 0.058]; every 5th `recent`/1 −0.034 [−0.059, −0.017] / +0.029 [0.019, 0.060]; every 5th `present`/1 −0.050 [−0.090, −0.034] / +0.021 [0.006, 0.055].
 
 On target by camera (per target) and by robot motion (per visible frame):
 
 | Fed every n | Memory | Camera 0 [95%] | Camera 2 [95%] | Driving [95%] | Standing [95%] |
 |---|---|---|---|---|---|
-| **3** | **present/1** | 0.888 [0.794, 0.918] | 0.917 [0.828, 0.963] | 0.836 [0.757, 0.890] | 0.945 [0.826, 0.959] |
-| 3 | recent/1 | 0.888 [0.800, 0.917] | 0.913 [0.866, 0.953] | 0.840 [0.692, 0.923] | 0.936 [0.851, 0.951] |
-| 5 | recent/1 | 0.843 [0.760, 0.870] | 0.857 [0.811, 0.898] | 0.805 [0.775, 0.824] | 0.906 [0.813, 0.917] |
-| 5 | present/1 | 0.820 [0.711, 0.858] | 0.873 [0.768, 0.937] | 0.693 [0.665, 0.764] | 0.915 [0.779, 0.930] |
-| 8 | present/1 | 0.714 [0.633, 0.749] | 0.802 [0.674, 0.880] | 0.611 [0.573, 0.667] | 0.847 [0.729, 0.866] |
-| 15 | present/1 | 0.497 [0.446, 0.554] | 0.656 [0.463, 0.792] | 0.523 [0.390, 0.573] | 0.691 [0.587, 0.756] |
-| 30 | present/1 | 0.255 [0.225, 0.369] | 0.459 [0.255, 0.657] | 0.328 [0.196, 0.402] | 0.525 [0.409, 0.561] |
+| **3** | **present/1** | 0.905 [0.811, 0.935] | 0.933 [0.849, 0.976] | 0.846 [0.773, 0.901] | 0.953 [0.839, 0.967] |
+| 3 | recent/1 | 0.904 [0.815, 0.935] | 0.929 [0.884, 0.965] | 0.850 [0.700, 0.949] | 0.945 [0.863, 0.959] |
+| 5 | recent/1 | 0.873 [0.790, 0.901] | 0.887 [0.848, 0.922] | 0.820 [0.789, 0.850] | 0.922 [0.836, 0.933] |
+| 5 | present/1 | 0.850 [0.740, 0.890] | 0.903 [0.806, 0.962] | 0.708 [0.680, 0.793] | 0.932 [0.802, 0.946] |
+| 8 | present/1 | 0.760 [0.674, 0.795] | 0.852 [0.737, 0.925] | 0.633 [0.591, 0.698] | 0.872 [0.764, 0.900] |
+| 15 | present/1 | 0.557 [0.508, 0.618] | 0.744 [0.565, 0.863] | 0.554 [0.448, 0.603] | 0.727 [0.643, 0.815] |
+| 30 | present/1 | 0.327 [0.294, 0.450] | 0.578 [0.373, 0.738] | 0.369 [0.276, 0.444] | 0.571 [0.484, 0.647] |
 
-**Every frame** (a faster GPU's case), on the pilot sequences' 34 targets (forbes-cafe, memorial-court), against the pick on the same targets. Two sequences, so the intervals are thin.
+**Every frame** (a faster GPU's case), on the pilot sequences' 34 targets (forbes-cafe, memorial-court), against the pick on the same targets (`compare_pilot_every_frame.md`). Two sequences, so the intervals are thin.
 
-| Fed every n | Memory | On target, per target [95%] | fed frames only | Other person while out of view [95%] | Paired against the pick: on target / other out of view |
+| Fed every n | Memory | On target, per target [95%] | fed frames only | Other person while out of view [95%] | Against the pick: on target / other out of view |
 |---|---|---|---|---|---|
-| 3 | present/1 (the pick) | 0.853 [0.792, 0.914] | 0.897 | 0.047 [0.021, 0.097] | |
-| 1 | recent/5 | 0.867 [0.747, 0.987] | 0.853 | 0.145 [0.108, 0.217] | +0.015 [−0.045, 0.073] / +0.101 [0.087, 0.120] |
-| 1 | present/3 | 0.886 [0.807, 0.966] | 0.873 | 0.107 [0.019, 0.284] | +0.033 [0.015, 0.052] / +0.077 [−0.003, 0.186] |
+| 3 | present/1 (the pick) | 0.869 [0.806, 0.931] | 0.897 | 0.047 [0.021, 0.097] | |
+| 1 | recent/5 | 0.867 [0.747, 0.987] | 0.853 | 0.145 [0.108, 0.217] | −0.002 [−0.059, 0.055] / +0.098 [0.087, 0.120] |
+| 1 | present/3 | 0.886 [0.807, 0.966] | 0.873 | 0.107 [0.019, 0.284] | +0.018 [0.001, 0.034] / +0.060 [−0.003, 0.186] |
 
 Runs, as n / memory:
 - 3 / present/1: `20261209-211054-sam3.stream-83e9` (**the pick**);
@@ -85,11 +87,11 @@ Runs, as n / memory:
 ### What it says
 
 - **The pick, by the rule set before looking: every 3rd frame, `present`/1.** All four live settings are within 0.05 of the lowest out-of-view share. On target per target it ties `recent`/1, and it follows a bystander half as often while the target is out of view. **Not a fail:** it is on another person on 1.9% of visible frames (the fail line is 10%), so SAM3 is a usable reference for step 3.
-- **Between looks, the held box goes stale; at the looks, SAM3 is mostly right.** On the frames SAM3 is fed, on target stays 0.92–0.95 from every 3rd to every 8th frame, 0.89 at every 15th (one look a second) and 0.77 at every 30th. Counted on every frame, it falls to 0.73, 0.52 and 0.29, because people move while the box is held. For step 3 the fed-frame column is the one that matters: the edge tracker fills the frames between, and SAM3's box only has to be right when it looks. "Lost ≥ 1 s" at every 30th is all 172 targets for the same reason: a box held for 2 s.
+- **Between looks, the held box goes stale; at the looks, SAM3 is mostly right.** On the frames SAM3 is fed, on target stays 0.92–0.95 from every 3rd to every 8th frame, 0.89 at every 15th (one look a second) and 0.77 at every 30th. Counted on every frame, it falls to 0.77, 0.59 and 0.37, because people move while the box is held. For step 3 the fed-frame column is the one that matters: the edge tracker fills the frames between, and SAM3's box only has to be right when it looks.
 - **Sparse looks also slip onto others while the target is out of view:** 0.11 at every 15th, 0.20 at every 30th, against 0.03 at the pick.
-- **Driving costs about 0.11 at the pick** (0.836 against 0.945), more at sparser rates. Driving and sequence are tangled: stlc-111 (91 targets, indoors) never drives, and memorial-court and meyer-green almost always do. So this is "the driving sequences are harder", not a clean motion effect.
+- **Driving costs about 0.11 at the pick** (0.846 against 0.953), more at sparser rates. Driving and sequence are tangled: stlc-111 (91 targets, indoors) never drives, and memorial-court and meyer-green almost always do. So this is "the driving sequences are harder", not a clean motion effect.
 - **Camera 2 holds slightly better than camera 0** at every rate, but its 27 targets come from few sequences and every interval overlaps.
-- **Every frame is no longer the worst case** (the pilot's lesson, below): with the engine's memory setting, `present`/3 at every frame is +0.033 on target over the pick, but follows someone else more while the target is out of view. On this GPU it can't run live anyway.
+- **Every frame is no longer the worst case** (the pilot's lesson, below): with the engine's memory setting, `present`/3 at every frame is +0.018 on target over the pick, but follows someone else more while the target is out of view. On this GPU it can't run live anyway.
 
 ## What the pilot taught
 
@@ -108,27 +110,26 @@ Clips in `workspace/research/m8/clips/`, rendered by [render.py](render.py): eve
 
 ## The test run (2f), scored once
 
-Test's 532 targets (17 sequences; 380 on camera 0, 152 on camera 2; the largest sequence, cubberly-auditorium, holds 88), at the pick and the three re-anchor rates, `present`/1. Scored once, by the same scripts, after the pick was fixed on dev. Full output: `workspace/research/m8/compare_test.md`.
+Test's 532 targets (17 sequences; 380 on camera 0, 152 on camera 2; the largest sequence, cubberly-auditorium, holds 88), at the pick and the three re-anchor rates, `present`/1. Scored by the same scripts, after the pick was fixed on dev; rescored once more after the audit's scoring fix (above), which changes no choice. Full output: `workspace/research/m8/compare_test.md`.
 
 | Fed every n | s/frame | On target, per target [95%] | per frame | fed frames only | Other person while out of view [95%] | ≥ 1 s on another | Lost ≥ 1 s, came back |
 |---|---|---|---|---|---|---|---|
-| **3 (the pick)** | 0.136 | **0.879 [0.832, 0.914]** | 0.887 | 0.911 | **0.018 [0.009, 0.024]** | 22 of 532 | 84, 27 |
-| 8 | 0.135 | 0.715 [0.653, 0.764] | 0.803 | 0.912 | 0.033 [0.022, 0.042] | 30 of 532 | 134, 76 |
-| 15 | 0.135 | 0.530 [0.462, 0.599] | 0.694 | 0.905 | 0.077 [0.051, 0.102] | 37 of 532 | 203, 142 |
-| 30 | 0.133 | 0.327 [0.249, 0.417] | 0.553 | 0.844 | 0.144 [0.087, 0.206] | 191 of 532 | 532, 472 |
+| **3 (the pick)** | 0.136 | **0.897 [0.850, 0.933]** | 0.896 | 0.911 | **0.018 [0.009, 0.024]** | 22 of 532 | 84, 27 |
+| 8 | 0.135 | 0.765 [0.696, 0.814] | 0.829 | 0.912 | 0.033 [0.022, 0.042] | 30 of 532 | 134, 76 |
+| 15 | 0.135 | 0.598 [0.526, 0.667] | 0.732 | 0.905 | 0.078 [0.053, 0.103] | 41 of 532 | 200, 136 |
+| 30 | 0.133 | 0.415 [0.332, 0.510] | 0.608 | 0.844 | 0.161 [0.103, 0.221] | 234 of 532 | 496, 411 |
 
 | Fed every n | Camera 0 [95%] | Camera 2 [95%] | Driving [95%] | Standing [95%] |
 |---|---|---|---|---|
-| **3** | 0.883 [0.830, 0.922] | 0.872 [0.814, 0.917] | 0.816 [0.743, 0.886] | 0.906 [0.857, 0.941] |
-| 8 | 0.712 [0.651, 0.756] | 0.725 [0.647, 0.802] | 0.621 [0.561, 0.680] | 0.851 [0.788, 0.891] |
-| 15 | 0.510 [0.449, 0.574] | 0.579 [0.485, 0.682] | 0.426 [0.379, 0.480] | 0.765 [0.659, 0.831] |
-| 30 | 0.292 [0.221, 0.379] | 0.415 [0.317, 0.538] | 0.246 [0.209, 0.291] | 0.634 [0.474, 0.736] |
+| **3** | 0.901 [0.847, 0.943] | 0.887 [0.828, 0.933] | 0.829 [0.756, 0.900] | 0.914 [0.866, 0.948] |
+| 8 | 0.765 [0.700, 0.810] | 0.763 [0.682, 0.841] | 0.652 [0.590, 0.718] | 0.876 [0.820, 0.911] |
+| 15 | 0.584 [0.521, 0.647] | 0.633 [0.534, 0.741] | 0.469 [0.417, 0.535] | 0.802 [0.704, 0.862] |
+| 30 | 0.387 [0.310, 0.479] | 0.486 [0.376, 0.621] | 0.300 [0.256, 0.356] | 0.689 [0.535, 0.787] |
 
 Runs: every 3rd `20261210-000103-sam3.stream-cc86`, 8th `20261210-020401-sam3.stream-5618`, 15th `20261210-025023-sam3.stream-e439`, 30th `20261210-031524-sam3.stream-9d9c`.
 
 **Verdict:**
-- **The pick holds on test:** 0.879 on target per target against dev's 0.893, intervals overlapping; on a bystander while the target is out of view 0.018 (dev 0.033). **Not a fail:** on another person on 2.7% of visible frames (the line is 10%). SAM3 is step 3's reference.
-- **SAM3's looks stay right when they are sparse:** on the frames it is fed, 0.91 from every 3rd to every 15th frame, 0.84 at every 30th. Counted on every frame with the box held, 0.72, 0.53, 0.33: the gap is the stale held box, which in step 3 the edge tracker replaces.
-- **Driving costs about 0.09 at the pick** (0.816 against 0.906) and much more when looks are sparse (0.43 against 0.77 at every 15th). Test spreads driving over many sequences, so this is less tangled with one place than on dev: a moving camera makes the held box go stale faster.
-- **The cameras don't differ** at the pick (0.883, 0.872).
-- The weakest sequence is clark-center-2019-02-28_1 (49 targets, 0.712 on target, driving 89% of the time).
+- **The pick holds on test:** 0.897 on target per target against dev's 0.909, intervals overlapping; on a bystander while the target is out of view 0.018 (dev 0.033). **Not a fail:** on another person on 2.7% of visible frames (the line is 10%). SAM3 is step 3's reference.
+- **SAM3's looks stay right when they are sparse:** on the frames it is fed, 0.91 from every 3rd to every 15th frame, 0.84 at every 30th. Counted on every frame with the box held, 0.77, 0.60, 0.42: the gap is the stale held box, which in step 3 the edge tracker replaces.
+- **Driving costs about 0.09 at the pick** (0.829 against 0.914) and much more when looks are sparse (0.47 against 0.80 at every 15th). Test spreads driving over many sequences, so this is less tangled with one place than on dev: a moving camera makes the held box go stale faster.
+- **The cameras don't differ** at the pick (0.901, 0.887).

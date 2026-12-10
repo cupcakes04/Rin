@@ -48,7 +48,9 @@ def label(m: Master, run_id: str) -> str:
         tuned = ", ".join(f"{k} {v}" for k, v in edge.config["settings"].items() if k != "use_cmc")
         pair = f"{detector} + {edge.config['tracker']} ({tuned + ', ' if tuned else ''}memory {edge.config['memory_s']:.3g} s)"
         follow = run.config.get("follow")
+        let_go = run.config.get("let_go_on")
         return (f"{pair}, " + (f"SAM3 every {n}" if n else "never re-anchored")
+                + (f", let go on {let_go}" if let_go else "")
                 + (f", following by {follow['by']}" if follow else "")
                 + (f" (tau {follow['tau']})" if follow and "tau" in follow else ""))
     raise TypeError(f"{run_id} is a {run.step} run; compare takes sam3.stream and research.m8_handoff runs")
@@ -110,13 +112,16 @@ def main() -> None:
               f"| {st['out_of_view_other']:.3f} {ci(boot[r].out_of_view_other)} | {s.first_other_s.notna().sum()} of {len(s)} "
               f"| {s.lost_1s.sum()}, {s.came_back.sum()} |")
     ref = runs[0]
-    print(f"\nPaired differences against {ref} (each run minus it), same sequence draws:\n")
+    print(f"\nPaired differences against {ref} (each run minus it): the difference itself, and its 95% interval "
+          "from the same sequence draws:\n")
     print("| setting | on target, per target | other while out of view |")
     print("|---|---|---|")
+    st_ref = stats(*scored[ref])
     for r in runs[1:]:
-        d = boot[r] - boot[ref]
+        d, st = boot[r] - boot[ref], stats(*scored[r])
         print(f"| {label(m, r)} "
-              f"| {d.per_target.mean():+.3f} {ci(d.per_target)} | {d.out_of_view_other.mean():+.3f} {ci(d.out_of_view_other)} |")
+              f"| {st['per_target'] - st_ref['per_target']:+.3f} {ci(d.per_target)} "
+              f"| {st['out_of_view_other'] - st_ref['out_of_view_other']:+.3f} {ci(d.out_of_view_other)} |")
     print("\nOn target by camera (per target) and by robot motion (per visible frame), [95%]:\n")
     print("| setting | " + " | ".join(f"{c} [95%]" for c in CAMERAS) + " | driving [95%] | standing [95%] |")
     print("|---|" + "---|" * (len(CAMERAS) + 2))

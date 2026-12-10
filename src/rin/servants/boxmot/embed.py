@@ -63,7 +63,8 @@ def embed_boxes(m: Master, labels: Run, *, where: str, reid_weights: Path, reid_
 
     weights = Path(reid_weights).resolve()
     config = {"where": where, "reid_weights": m.layout.relative_media_path(weights), "reid_device": reid_device}
-    with m.writer(step="boxmot.embed_boxes", config=config, inputs=[frame_set, labels.id], model=weights.stem) as w:
+    inputs = [labels.id] if frame_set == labels.id else [frame_set, labels.id]  # a run holding both is one input
+    with m.writer(step="boxmot.embed_boxes", config=config, inputs=inputs, model=weights.stem) as w:
         w.add_provenance(boxmot=vendor_commit(BOXMOT_DIR), reid_weights_sha256=file_sha256(weights))
         by_frame: dict[tuple[str, int], list] = {}
         for media_id, idx, inst, *corners in boxes:

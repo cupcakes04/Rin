@@ -56,8 +56,8 @@ def track(m: Master, detections: Run, *, tracker: str, settings: dict[str, Any],
     reid_weights, reid_device: the ReID model file (a local file: BoxMOT's download is off; the
                 run records its SHA-256) and "cpu" or "cuda", for a tracker that uses appearance
                 (botsort, unless `use_embeddings` is False); refused otherwise.
-    A tracker that looks at images (botsort; bytetrack with `use_cmc`) is given the frames from the
-    frame cache, as BGR uint8 arrays (what BoxMOT's camera-motion and ReID code expect).
+    A tracker that looks at images (camera-motion compensation, `use_cmc`, on by default in botsort;
+    or ReID) is given the frames from the frame cache, as BGR uint8 arrays (what BoxMOT's camera-motion and ReID code expect).
     """
     if tracker not in TRACKERS:
         raise ValueError(f"tracker must be one of {TRACKERS}, got {tracker!r}")
@@ -68,7 +68,8 @@ def track(m: Master, detections: Run, *, tracker: str, settings: dict[str, Any],
     if isinstance(memory_s, bool) or not isinstance(memory_s, (int, float)) or not memory_s > 0:
         raise ValueError(f"memory_s must be a number of seconds above 0, got {memory_s!r}")
     uses_reid = tracker == "botsort" and settings.get("use_embeddings", True) is not False
-    uses_frames = tracker == "botsort" or settings.get("use_cmc", False) is True
+    cmc_default = tracker == "botsort"  # BoxMOT's defaults: BotSort compensates camera motion, ByteTrack doesn't
+    uses_frames = uses_reid or settings.get("use_cmc", cmc_default) is True
     if uses_reid:
         if reid_weights is None or not Path(reid_weights).is_file():
             raise FileNotFoundError(f"{tracker} with appearance needs reid_weights, a local file; got {reid_weights}")

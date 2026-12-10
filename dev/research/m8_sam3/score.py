@@ -5,7 +5,7 @@ JRDB's truth (CPU, core environment).
 
 Every frame after the point, up to the stop, is scored, as a live feed shows it: on a frame SAM3 was
 fed, its box (or none); between fed frames, the box of the last frame fed, held (`fed` tells them
-apart). The box is matched by IoU against the truth people on that frame who could be seen: fully
+apart). The point frame is the first frame fed, so its box is held until the next look. The box is matched by IoU against the truth people on that frame who could be seen: fully
 hidden people are left out (JRDB boxes them whole, so a hidden person behind the target would
 otherwise beat the target), except the target itself. A person JRDB gives no track counts as
 someone else. Labels, by the target's state on the frame:
@@ -82,7 +82,7 @@ def score(m: Master, run_id: str, truth_id: str = TRUTH) -> pd.DataFrame:
     for t in targets:
         track = t["target"] // 10
         seq, cam = media[t["media_id"]]
-        box = None
+        box = sys_boxes.get((t["media_id"], t["point_frame"], t["target"]))  # fed: the point frame (audit 2026-12-10 §2)
         for fi in range(t["point_frame"] + 1, t["stop_frame"] + 1):
             fed = (fi - t["point_frame"]) % n == 0
             if fed:
